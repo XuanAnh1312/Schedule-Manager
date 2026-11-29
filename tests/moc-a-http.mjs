@@ -1,6 +1,7 @@
 /* Run only against the isolated test server on localhost:8082. No production data. */
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
+import {attendanceWindow} from './attendance-window.mjs';
 const base=process.env.SM_TEST_URL||'http://localhost:8082';
 if(!/^http:\/\/(localhost|127\.0\.0\.1):8082$/.test(base))throw new Error('Only the isolated localhost:8082 test server is allowed');
 const pass=process.env.SM_TEST_PASSWORD||'Admin@123';
@@ -25,7 +26,7 @@ const levels=await call('/api/levels',admin);
 const people=[];
 for(const suffix of ['a','b']){
   const username=prefix+suffix;
-  const p=await call('/api/workspace/employees',admin,'POST',{employeeCode:username,username,password:fixturePassword,fullName:'Nhân viên kiểm thử '+suffix.toUpperCase(),levelId:levels[0].id,status:'active'},200);
+  const p=await call('/api/workspace/employees',admin,'POST',{employeeCode:username,username,password:fixturePassword,fullName:'Nhân viên kiểm thử '+suffix.toUpperCase(),levelId:levels[0].id,status:'active'},201);
   people.push({...p,username,token:await login(username,fixturePassword)});
 }
 ok('Tạo nhân viên và đăng nhập JWT thật');
@@ -41,7 +42,7 @@ const livePeriod=await call('/api/periods',admin,'POST',{name:'Chấm công '+pr
 const liveOpened=await call('/api/periods/'+livePeriod.id+'/open',admin,'POST',{version:livePeriod.version});
 await call('/api/availability/my/submit?periodId='+livePeriod.id,people[1].token,'POST',{entries:[-1,0,1].map(i=>({date:localDate(i),slots:[{start:'00:00',end:'23:59',type:'available'}]}))});
 await call('/api/periods/'+livePeriod.id+'/lock',admin,'POST',{version:liveOpened.version});
-const liveFrom=new Date(Date.now()-3600000+7*3600000).toISOString(),liveTo=new Date(Date.now()+3600000+7*3600000).toISOString();
+const {from:liveFrom,to:liveTo}=attendanceWindow();
 const liveShift=await call('/api/schedule/shifts',admin,'POST',{periodId:livePeriod.id,name:'Ca đang diễn ra '+prefix,date:liveFrom.slice(0,10),startTime:liveFrom.slice(11,16),endTime:liveTo.slice(11,16),mode:'combined',totalRequired:1,mandatoryUserIds:[people[1].id]},201);
 let livePlan=await call('/api/schedule/plans',admin,'POST',{periodId:livePeriod.id,name:'Lịch chấm công '+prefix,shiftIds:[liveShift.id],replaceExisting:false},201);
 livePlan=(await call('/api/schedule/plans/'+livePlan.id+'/submit',admin,'POST',{expectedVersion:livePlan.version})).plan;
@@ -63,6 +64,8 @@ const approved=await call('/api/schedule/plans/'+plan.id+'/approve',admin,'POST'
 await call('/api/schedule/plans/'+plan.id+'/publish',admin,'POST',{expectedVersion:approved.plan.version,confirmUnderstaffed:false});
 ok('Nháp → duyệt → công bố; không archive kỳ khi còn nháp');
 const mine=p=>call('/api/my/schedule?from='+period.startDate+'&to='+period.endDate,p.token);
+const stats=(token,from=period.startDate,to=period.endDate,filters='',status=200)=>
+  call('/api/reports/work-statistics?from='+from+'&to='+to+filters,token,'GET',undefined,status);
 let schedules=await Promise.all(people.map(mine));
 assert.equal(schedules[0].shifts.length,1);assert.equal(schedules[1].shifts.length,1);
 await call('/api/my/schedule/confirm',people[0].token,'POST',{planId:plan.id},204);
@@ -72,6 +75,14 @@ const swapped=await call('/api/requests/'+req.id+'/approve',admin,'POST',{expect
 await call('/api/requests/'+req.id+'/approve',admin,'POST',{expectedVersion:swapped.version});
 schedules=await Promise.all(people.map(mine));assert.equal(schedules[0].shifts[0].shiftId,shifts[1].id);assert.equal(schedules[1].shifts[0].shiftId,shifts[0].id);
 ok('Đổi chéo ca chính thức và duyệt lặp không đổi lần hai');
+const swappedStats=await stats(people[0].token);
+assert.deepEqual(swappedStats.employees.map(row=>row.userId),[people[0].id]);
+assert.deepEqual(swappedStats.shifts.map(row=>row.shiftName),['Ca E2E 2']);
+assert.equal(swappedStats.totals.scheduledMinutes,210);
+assert.equal(swappedStats.totals.upcomingShifts,1);
+await stats(people[0].token,period.startDate,period.endDate,'&userId='+people[1].id,403);
+await stats(people[0].token,period.startDate,period.endDate,'&groupId=other',403);
+await stats(admin,period.endDate,period.startDate,'',400);
 const types=await call('/api/leave/types',people[0].token);
 const type=types.find(t=>!t.requiresDocument&&t.minNoticeDays===0);
 const leave=await call('/api/leave',people[0].token,'POST',{leaveTypeId:type.id,startDate:localDate(3),endDate:localDate(3),reason:'Nghỉ kiểm thử'},201);
@@ -125,12 +136,30 @@ for(let i=0;i<3;i++){
 ok('Archive và tạo phương án đồng thời: một thao tác thắng, không lưu trữ kỳ có phương án nháp (3 lượt)');
 const profile=await call('/api/workspace/employees/'+first.id,admin);
 const department=await call('/api/schedule/catalog/departments',admin,'POST',{name:'Bộ phận '+prefix},201);
-const profileBody={...employeeUpdate,status:'active',phone:'0901234567',email:prefix+'@example.test',joinDate:localDate(0),departmentId:department.id,managerId:people[1].id,version:profile.version};
+const group=await call('/api/schedule/catalog/work_groups',admin,'POST',{name:'Nhóm '+prefix},201);
+const profileBody={...employeeUpdate,status:'active',phone:'0901234567',email:prefix+'@example.test',joinDate:localDate(0),departmentId:department.id,managerId:people[1].id,groupId:group.id,version:profile.version};
 await call('/api/workspace/employees/'+first.id,admin,'PUT',profileBody);
 await call('/api/workspace/employees/'+first.id,admin,'PUT',profileBody,409);
 const freshToken=await login(first.username,fixturePassword);
 assert.equal((await call('/api/my/profile?userId='+people[1].id,freshToken)).email,profileBody.email);
 assert.equal((await call('/api/me',freshToken)).id,first.id);
+const oldOwn=await call('/api/my/profile',freshToken);
+const personal={fullName:'Hồ sơ tự cập nhật',phone:'+84 912 345 678',email:'personal@example.test',
+  address:'25 Đường Kiểm Thử, Đà Nẵng',birthDate:'1999-03-15',version:oldOwn.version};
+await call('/api/my/profile',freshToken,'PUT',{...personal,birthDate:localDate(1)},400);
+const updatedOwn=await call('/api/my/profile?userId='+people[1].id,freshToken,'PUT',
+  {...personal,userId:people[1].id,username:'modified-login',role:'admin',status:'inactive',groupId:null});
+assert.equal(updatedOwn.id,first.id);
+assert.equal(updatedOwn.version,oldOwn.version+1);
+for(const key of ['fullName','phone','email','address','birthDate'])assert.equal(updatedOwn[key],personal[key]);
+assert.equal(updatedOwn.username,first.username);
+assert.equal(updatedOwn.groupId,group.id);
+assert.equal(updatedOwn.status,'active');
+await call('/api/my/profile',freshToken,'PUT',personal,409);
+const targetProfile=await call('/api/my/profile',people[1].token);
+assert.equal(targetProfile.id,people[1].id);
+assert.notEqual(targetProfile.fullName,personal.fullName);
+assert.equal((await call('/api/workspace/employees/'+first.id,admin)).address,personal.address);
 const paged=await call('/api/workspace/employees/page?q='+first.username+'&page=0&size=1',admin);
 assert.equal(paged.total,1);assert.equal(paged.items[0].departmentId,department.id);
 await call('/api/workspace/employees/'+people[1].id,freshToken,'GET',undefined,403);
@@ -143,11 +172,13 @@ await call('/api/auth/login','','POST',{username:first.username,password:fixture
 await login(people[1].username,fixturePassword);
 const changedToken=await login(first.username,changedPassword);
 await call('/api/auth/change-password',changedToken,'POST',{currentPassword:changedPassword,newPassword:fixturePassword});
+await call('/api/me',first.token,'GET',undefined,401);
+first.token=await login(first.username,fixturePassword);
 ok('Đổi mật khẩu thật, kiểm tra mật khẩu cũ và không đổi tài khoản do client chỉ định');
-const newLevel=await call('/api/workspace/levels',admin,'POST',{name:'Level '+prefix,color:'#245f48',order:Math.max(...levels.map(l=>l.order))+1,description:'Danh mục kiểm thử'});
+const newLevel=await call('/api/workspace/levels',admin,'POST',{name:'Level '+prefix,color:'#245f48',order:Math.max(...levels.map(l=>l.order))+1,description:'Danh mục kiểm thử'},201);
 await call('/api/workspace/levels/'+newLevel.id,admin,'PUT',{name:'Level sửa '+prefix,color:'#2563eb',order:Math.max(...levels.map(l=>l.order))+1,description:'Đã cập nhật'});
 await call('/api/workspace/levels/'+newLevel.id,admin,'DELETE',undefined,204);
-const extraUser=await call('/api/workspace/employees',admin,'POST',{employeeCode:prefix+'c',username:prefix+'c',password:fixturePassword,fullName:'Hồ sơ lưu trữ',levelId:levels[0].id,status:'active'});
+const extraUser=await call('/api/workspace/employees',admin,'POST',{employeeCode:prefix+'c',username:prefix+'c',password:fixturePassword,fullName:'Hồ sơ lưu trữ',levelId:levels[0].id,status:'active'},201);
 const extraToken=await login(prefix+'c',fixturePassword);
 const extraProfile=await call('/api/workspace/employees/'+extraUser.id,admin);
 await call('/api/workspace/employees/'+extraUser.id+'/archive',admin,'POST',{version:extraProfile.version,reason:'Nhân viên đã bàn giao công việc'});
@@ -170,13 +201,35 @@ assert.ok(competingResponses.filter(r=>!r.ok).every(r=>[409,422].includes(r.stat
 assert.ok((await mine(first)).shifts.some(s=>s.shiftId===shifts[0].id));
 assert.ok(!(await mine(people[1])).shifts.some(s=>s.shiftId===shifts[0].id));
 ok('Duyệt yêu cầu cạnh tranh sửa lịch: chỉ một giao dịch thắng, không ghi đè lịch mới');
+const oneDay=localDate(2);
+const groupStats=await stats(admin,oneDay,oneDay,'&groupId='+group.id);
+assert.deepEqual(groupStats.employees.map(row=>row.userId),[first.id]);
+assert.equal(groupStats.totals.assignedShifts,1);
+assert.equal(groupStats.totals.scheduledMinutes,210);
+assert.deepEqual(groupStats.shifts,[]);
+const newOwnerStats=await stats(admin,oneDay,oneDay,'&userId='+first.id);
+assert.deepEqual(newOwnerStats.shifts.map(row=>row.shiftName),['Ca E2E 1']);
+assert.equal((await stats(people[1].token,oneDay,oneDay)).totals.assignedShifts,0);
+ok('Thống kê theo ngày/nhóm lọc đúng nhân viên và phản ánh phân công sau đổi hoặc thay ca');
 await call('/api/notifications/'+notifications.items[0].id+'/read',first.token,'POST',undefined,404);
 ok('Không đánh dấu đọc được thông báo của người khác');
-const waitForPunch=Date.parse(livePunch.clock_in_at)+61000-Date.now();
+const waitForPunch=Date.parse(livePunch.clockInAt)+61000-Date.now();
 if(waitForPunch>0){console.log('CHECK Chờ đủ một phút chấm công thật trước check-out');await new Promise(r=>setTimeout(r,waitForPunch));}
 const checkedOut=await call('/api/attendance/'+livePunch.id+'/check-out',people[1].token,'POST',{breakMinutes:0});
+const attendanceDate=liveFrom.slice(0,10);
+const waiting=await stats(people[1].token,attendanceDate,attendanceDate);
+assert.equal(waiting.totals.workedShifts,1);
+assert.ok(waiting.totals.actualMinutes>=1);
+assert.equal(waiting.totals.approvedMinutes,0);
+assert.equal(waiting.totals.pendingMinutes,waiting.totals.actualMinutes);
+assert.equal(waiting.shifts[0].status,'pending_approval');
 await call('/api/attendance/'+livePunch.id+'/approve',admin,'POST',{reason:'Duyệt giờ công kiểm thử'});
-const adjustment=await call('/api/attendance/requests',people[1].token,'POST',{recordId:livePunch.id,clockIn:checkedOut.clock_in_at,clockOut:checkedOut.clock_out_at,breakMinutes:0,reason:'Đề nghị đối chiếu giờ công kiểm thử'});
+const approvedStats=await stats(people[1].token,attendanceDate,attendanceDate);
+assert.equal(approvedStats.totals.approvedMinutes,waiting.totals.actualMinutes);
+assert.equal(approvedStats.totals.pendingMinutes,0);
+assert.equal(approvedStats.shifts[0].status,'approved');
+ok('Thống kê tách giờ thực tế, giờ chờ duyệt và giờ duyệt qua chấm công thật');
+const adjustment=await call('/api/attendance/requests',people[1].token,'POST',{recordId:livePunch.id,clockIn:checkedOut.clockInAt,clockOut:checkedOut.clockOutAt,breakMinutes:0,reason:'Đề nghị đối chiếu giờ công kiểm thử'});
 await call('/api/attendance/requests/'+adjustment.id+'/review',admin,'POST',{approve:true,reason:'Đã đối chiếu và duyệt yêu cầu'});
 await call('/api/attendance/periods/'+livePeriod.id+'/lock',admin,'POST',{reason:'Khóa kỳ công sau đối soát'});
 assert.equal((await call('/api/attendance/records?periodId='+livePeriod.id,people[1].token))[0].status,'approved');

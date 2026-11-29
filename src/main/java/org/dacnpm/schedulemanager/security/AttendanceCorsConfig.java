@@ -15,7 +15,7 @@ public class AttendanceCorsConfig {
         config.setAllowedOrigins(List.of(
           "http://localhost:8000","http://127.0.0.1:8000",
           "http://localhost:5500","http://127.0.0.1:5500"));
-        config.setAllowedMethods(List.of("GET","POST","OPTIONS"));
+        config.setAllowedMethods(List.of("GET","POST","PUT","DELETE","OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization","Content-Type","Accept"));
         config.setAllowCredentials(false);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

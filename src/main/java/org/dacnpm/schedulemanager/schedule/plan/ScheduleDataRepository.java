@@ -122,6 +122,19 @@ public class ScheduleDataRepository {
     }
 
     public Optional<ScheduleData> load(String periodId) {
+        return load(periodId, true);
+    }
+
+    /** Lịch xem trước dùng giới hạn giờ và nghỉ của công ty khi chưa có bộ quy tắc đã kích hoạt. */
+    public Optional<ScheduleData> loadForRegistrationPreview(String periodId) {
+        Boolean configured = jdbc.queryForObject("""
+                SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM rule_settings WHERE status='active')
+                    THEN 1 ELSE 0 END AS BIT)
+                """, Boolean.class);
+        return load(periodId, Boolean.TRUE.equals(configured));
+    }
+
+    private Optional<ScheduleData> load(String periodId, boolean useEffectiveRules) {
         Optional<Period> found = jdbc.query("SELECT id, name, start_date, end_date FROM periods WHERE id = ?",
                 (rs, n) -> new Period(rs.getString("id"), rs.getString("name"),
                         rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class)),
@@ -149,7 +162,7 @@ public class ScheduleDataRepository {
         if(!applicable.isEmpty())employees=employees.stream().filter(e->applicable.contains(e.id())).toList();
         return Optional.of(new ScheduleData(period, rules, employees, shifts, published,
                 availability(periodId), assignments(from, to), blockedDates(from, to.plusDays(1)),
-                rulesSource.load(period, rules, employees),shiftPeriods));
+                useEffectiveRules ? rulesSource.load(period, rules, employees) : null,shiftPeriods));
     }
 
     /**
@@ -272,7 +285,22 @@ public class ScheduleDataRepository {
             },periodId);
         Map<String, UserAvailability> result = new HashMap<>();
         Set<String> users=new HashSet<>(submitted.keySet());users.addAll(blocked.keySet());
-        users.forEach(userId -> result.put(userId, UserAvailability.subtract(userId, submitted.getOrDefault(userId,false), slots.get(userId), blocked.get(userId))));
+        boolean usesTimetable = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM registration_timetables WHERE period_id=?", Integer.class, periodId) > 0;
+        Map<String, Set<String>> choices = new HashMap<>();
+        if (usesTimetable) {
+            jdbc.query("""
+                    SELECT r.user_id,c.shift_id FROM availability_registrations r
+                    JOIN availability_shift_choices c ON c.registration_id=r.id
+                    WHERE r.period_id=? AND r.status='submitted'
+                    """, (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                    choices.computeIfAbsent(rs.getString(1), key -> new HashSet<>()).add(rs.getString(2)), periodId);
+        }
+        for (String userId : users) {
+            var availability = UserAvailability.subtract(userId, submitted.getOrDefault(userId,false),
+                    slots.get(userId), blocked.get(userId));
+            result.put(userId, usesTimetable ? availability.withShiftChoices(choices.getOrDefault(userId, Set.of())) : availability);
+        }
         return result;
     }
 

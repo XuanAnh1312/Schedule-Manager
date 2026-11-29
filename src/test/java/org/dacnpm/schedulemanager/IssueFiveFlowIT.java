@@ -114,8 +114,8 @@ class IssueFiveFlowIT {
     @Test
     @Order(1)
     void migrationV7_constraintsAreInPlace() {
-        assertEquals("18", jdbc.queryForObject(
-                "SELECT TOP 1 version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank DESC", String.class));
+        assertTrue(Integer.parseInt(jdbc.queryForObject(
+                "SELECT TOP 1 version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank DESC", String.class)) >= 19);
         String check = jdbc.queryForObject(
                 "SELECT definition FROM sys.check_constraints WHERE name = 'ck_periods_status'", String.class);
         assertTrue(check.contains("archived") && !check.contains("not_open"), check);

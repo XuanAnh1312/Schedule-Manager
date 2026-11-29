@@ -21,10 +21,19 @@ public class IdentityGuard implements WebMvcConfigurer {
                     jakarta.servlet.http.HttpServletResponse response,Object handler) throws Exception {
                 var auth=SecurityContextHolder.getContext().getAuthentication();
                 if(auth==null || "anonymousUser".equals(auth.getPrincipal()))return true;
-                var rows=jdbc.queryForList("SELECT role,status FROM users WHERE id=?",String.valueOf(auth.getPrincipal()));
+                var rows=jdbc.queryForList("SELECT role,status,token_version FROM users WHERE id=?",String.valueOf(auth.getPrincipal()));
                 boolean valid=rows.size()==1 && "active".equals(rows.get(0).get("status"))
                     && auth.getAuthorities().stream().anyMatch(a->a.getAuthority().equals("ROLE_"+String.valueOf(rows.get(0).get("role")).toUpperCase(java.util.Locale.ROOT)));
-                if(!valid){response.setStatus(401);response.setContentType("application/json;charset=UTF-8");response.getWriter().write("{\"code\":\"SESSION_INVALID\",\"message\":\"Tài khoản hoặc quyền đã thay đổi. Vui lòng đăng nhập lại.\"}");}
+                if(valid) {
+                    valid=auth.getDetails() instanceof io.jsonwebtoken.Claims;
+                    if(valid) {
+                        var claims=(io.jsonwebtoken.Claims)auth.getDetails();
+                        Number version=claims.get("tokenVersion",Number.class);
+                        valid=version!=null && version.intValue()==((Number)rows.get(0).get("token_version")).intValue()
+                            && claims.getId()!=null && jdbc.queryForObject("SELECT COUNT(*) FROM revoked_tokens WHERE token_id=?",Integer.class,claims.getId())==0;
+                    }
+                }
+                if(!valid){response.setStatus(401);response.setContentType("application/json;charset=UTF-8");response.getWriter().write("{\"details\":[],\"code\":\"SESSION_INVALID\",\"error\":\"Tài khoản hoặc quyền đã thay đổi. Vui lòng đăng nhập lại.\"}");}
                 return valid;
             }
         }).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login","/api/auth/logout","/api/health","/api/health/database");

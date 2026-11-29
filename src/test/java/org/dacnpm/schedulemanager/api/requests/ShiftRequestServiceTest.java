@@ -175,7 +175,7 @@ class ShiftRequestServiceTest {
                 new UserDirectory.Employee("nv003", "Châu", "lvl1", "user", "active")));
         ApiException ex2 = assertThrows(ApiException.class, () -> service.create(BICH,
                 new ShiftRequestService.CreateRequest("cover", "asg_an", "nv003", null, "x")));
-        assertEquals("SCHEDULE_CHANGED", ex2.getCode());
+        assertEquals("FORBIDDEN", ex2.getCode());
     }
 
     @Test

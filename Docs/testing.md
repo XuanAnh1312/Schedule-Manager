@@ -2,7 +2,7 @@
 
 ## Bản tích hợp mốc A
 
-Ứng dụng chính hiện dùng `workspace.html` và API cùng origin. Xem [hướng dẫn kiểm thử và kết quả tích hợp](moc-a-completion.md).
+Ứng dụng chính hiện dùng `workspace.html` và API cùng origin. Xem [kết quả sửa lỗi và kiểm thử tích hợp](../HUONG_DAN/BAO_CAO_KHAC_PHUC_KIEM_THU.md).
 
 - `mvn test`: unit/controller và kiểm tra wiring.
 - `IntegratedMocAIT`: kiểm tra SQL Server thật, bật có chủ đích trên database test riêng.
@@ -29,7 +29,7 @@ Maven chạy unit/controller/wiring; `tests/verify-moc-a.ps1` chạy hai SQL Ser
 
 ## Kiểm thử Issue #8: chấm công thực tế và báo cáo
 
-Xem [hướng dẫn BI-01..BI-07](./issue8-attendance.md) và [ma trận bằng chứng AC](./issue8-ac-evidence.md). Suite API là `tests/attendance-api.ps1`, fixture local-only là `tests/attendance-fixture.sql`, responsive ở `tests/attendance-responsive.html`. Chạy `mvn test` và kiểm thử cả API 401/403/409, hai user cạnh tranh, login/logout/refresh, 320/360/390/768/1024/1280 px và Windows Scale 125%/150%.
+Xem [hướng dẫn BI-01..BI-07](./issue8-attendance.md) và [trạng thái nghiệm thu AC](../task_v1.1.md#36-cập-nhật-bàn-giao-và-việc-còn-lại-của-mốc-a--04112026). Suite API là `tests/attendance-api.ps1`, fixture local-only là `tests/attendance-fixture.sql`, responsive ở `tests/attendance-responsive.html`. Chạy `mvn test` và kiểm thử cả API 401/403/409, hai user cạnh tranh, login/logout/refresh, 320/360/390/768/1024/1280 px và Windows Scale 125%/150%.
 
 ## Kiểm tra cú pháp JavaScript
 

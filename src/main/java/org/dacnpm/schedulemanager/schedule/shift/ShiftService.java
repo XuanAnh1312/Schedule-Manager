@@ -2,17 +2,22 @@ package org.dacnpm.schedulemanager.schedule.shift;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.dacnpm.schedulemanager.common.ApiException;
 import org.dacnpm.schedulemanager.schedule.model.Assignment;
 import org.dacnpm.schedulemanager.schedule.model.ScheduleContext;
 import org.dacnpm.schedulemanager.schedule.model.ShiftInfo;
@@ -48,13 +53,15 @@ public class ShiftService {
     private final ScheduleDataRepository data;
     private final AssignmentValidator validator;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     public ShiftService(ShiftRepository shifts, ScheduleDataRepository data, AssignmentValidator validator,
-                        ObjectMapper mapper) {
+                        ObjectMapper mapper, Clock clock) {
         this.shifts = shifts;
         this.data = data;
         this.validator = validator;
         this.mapper = mapper;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -76,6 +83,59 @@ public class ShiftService {
     @Transactional
     public ShiftDetail create(ShiftRequest request, String actorId) {
         return createOne(request, actorId, false, null, null);
+    }
+
+    @Transactional
+    public String createRegistrationCandidate(ShiftRequest request) {
+        checkConfig(request);
+        String id = "shift_" + UUID.randomUUID().toString().replace("-", "");
+        shifts.insertRegistrationCandidate(id, request);
+        return id;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ShiftRepository.RegistrationCandidate> registrationCandidates() {
+        var now = clock.instant();
+        return shifts.registrationCandidates(LocalDateTime.ofInstant(now, clock.getZone()),
+                LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+    }
+
+    @Transactional
+    public ShiftDetail activateRegistrationCandidate(String id, String actorId) {
+        var now = clock.instant();
+        if (!shifts.activateRegistrationCandidate(id, LocalDateTime.ofInstant(now, clock.getZone()),
+                LocalDateTime.ofInstant(now, ZoneOffset.UTC))) {
+            throw ApiException.conflict("REGISTRATION_SHIFT_UNAVAILABLE",
+                    "Ca không còn có thể tạo. Hãy tải lại danh sách.");
+        }
+        ShiftDetail created = get(id);
+        audit("shift_create", "Tạo ca " + created.shift().name(), describe(created), actorId,
+                null, created, "Từ thời khóa biểu đăng ký ca.");
+        return created;
+    }
+
+    @Transactional
+    public int activateRegistrationWeek(String periodId, LocalDate weekStart, String actorId) {
+        LocalDate weekEnd = registrationWeekEnd(periodId, weekStart);
+        var now = clock.instant();
+        List<String> created = shifts.activateRegistrationWeek(periodId, weekStart, weekEnd,
+                LocalDateTime.ofInstant(now, clock.getZone()), LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+        if (created.isEmpty()) {
+            throw ApiException.conflict("REGISTRATION_WEEK_UNAVAILABLE", "Tuần này không còn ca nào chờ tạo.");
+        }
+        audit("shift_create", "Tạo ca theo tuần", weekStart + " → " + weekEnd + " · " + created.size() + " ca",
+                actorId, null, Map.of("periodId", periodId, "weekStart", weekStart, "shiftIds", created),
+                "Từ thời khóa biểu đăng ký ca.");
+        return created.size();
+    }
+
+    static LocalDate registrationWeekEnd(String periodId, LocalDate weekStart) {
+        if (periodId == null || periodId.isBlank() || weekStart == null || weekStart.getYear() < 1
+                || weekStart.getYear() > 9999 || weekStart.getDayOfWeek() != DayOfWeek.MONDAY) {
+            throw ApiException.badRequest("INVALID_REGISTRATION_WEEK", "Chọn kỳ đăng ký và ngày thứ Hai của tuần cần tạo ca.");
+        }
+        LocalDate weekEnd = weekStart.plusDays(6);
+        return weekEnd.getYear() > 9999 ? LocalDate.of(9999, 12, 31) : weekEnd;
     }
 
     /** Tạo hàng loạt trong một giao dịch: một ca lỗi thì không ca nào được lưu. */
@@ -116,6 +176,13 @@ public class ShiftService {
         }
         checkConfig(request);
         String currentPeriod = current.shift().periodId();
+        if (shifts.hasRegistrationCell(id) && (!java.util.Objects.equals(currentPeriod, request.periodId())
+                || !current.shift().date().equals(request.date())
+                || !current.shift().startTime().equals(request.startTime())
+                || !current.shift().endTime().equals(request.endTime()))) {
+            throw org.dacnpm.schedulemanager.common.ApiException.conflict("REGISTERED_SHIFT_TIME_LOCKED",
+                    "Giờ và ngày của ca đã mở đăng ký được giữ cố định.");
+        }
         if (currentPeriod != null && !currentPeriod.equals(request.periodId()) && shifts.countReferences(id) > 0) {
             throw new ShiftRejectedException(List.of("Ca đã có phân công hoặc nằm trong phương án của kỳ "
                     + currentPeriod + "; không chuyển sang kỳ khác. Hãy hủy ca và tạo ca mới ở kỳ đúng."),
@@ -140,6 +207,10 @@ public class ShiftService {
     @Transactional
     public void delete(String id, String actorId) {
         ShiftDetail current = get(id);
+        if (shifts.hasRegistrationCell(id)) {
+            throw org.dacnpm.schedulemanager.common.ApiException.conflict("REGISTERED_SHIFT_DELETE_BLOCKED",
+                    "Ca thuộc thời khóa biểu đã mở. Hãy dùng thao tác hủy ca để giữ lịch sử.");
+        }
         if (shifts.countReferences(id) > 0) {
             throw new IllegalArgumentException("Ca đã có phân công hoặc phương án nháp, không thể xóa; hãy hủy ca kèm lý do.");
         }

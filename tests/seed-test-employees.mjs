@@ -26,7 +26,7 @@ for(const [employeeCode,username,fullName]of accounts){
     await call('/api/auth/login','','POST',{username,password});
     console.log('PASS existing test account '+username);
   }else{
-    await call('/api/workspace/employees',admin.token,'POST',{employeeCode,username,password,fullName,email:username,status:'active'});
+    await call('/api/workspace/employees',admin.token,'POST',{employeeCode,username,password,fullName,email:username,status:'active'},201);
     console.log('CREATED '+username);
   }
   const login=await call('/api/auth/login','','POST',{username,password});

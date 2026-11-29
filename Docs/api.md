@@ -1,6 +1,17 @@
 # Tài liệu API backend
 
-Backend Spring Boot chạy ở `http://localhost:8081`, profile `sqlserver`. Mọi endpoint trừ đăng nhập/đăng xuất và health đều cần JWT. Request mẫu có trong `api.http`.
+Launcher chung chạy Spring Boot ở `http://localhost:8080`, profile `sqlserver`; chạy Maven trực tiếp mặc định dùng 8081. Mọi endpoint trừ đăng nhập/đăng xuất và health đều cần JWT. Request mẫu có trong `api.http`.
+
+## Cập nhật sau báo cáo kiểm thử — 15/11/2026
+
+- V19 lưu phiên bị thu hồi ở `revoked_tokens`; JWT chứa `jti` và `tokenVersion`. Logout thu hồi phiên hiện tại, đổi mật khẩu vô hiệu hóa mọi phiên cũ. Client đăng nhập lại sau đổi mật khẩu. Token trước V19 không được tiếp tục sử dụng.
+- Lỗi API có `{code,error,details}`; `details` là mảng, mặc định rỗng. Các module có thể giữ thêm trường chẩn đoán nghiệp vụ như `violations`/`warnings`. Không đưa lỗi SQL nội bộ ra client.
+- JSON của `/api/attendance/**` dùng camelCase (`fullName`, `clockInAt`, `shiftDate`, `userId`...). Tên tham số quy tắc như `target_hours` giữ nguyên vì đây là mã nghiệp vụ.
+- POST tạo nhân viên và Level trả **201**; client cũ cần cập nhật kỳ vọng mã HTTP.
+- Admin xem progress/summary/submitted của kỳ nháp nhận 200; nhân viên vẫn không đăng ký được kỳ nháp. Danh sách ứng viên làm thay chỉ gồm nhân viên thuộc kỳ.
+- `/api/attendance/audit`: Admin không truyền `userId` xem tối đa 200 hoạt động mới nhất toàn hệ thống; có `userId` thì lọc theo nhân viên. Nhân viên chỉ xem được chính mình.
+- CSP được bật cho UI cùng origin; HSTS chỉ gửi trên HTTPS. `/api/health` và `/api/health/database` phục vụ giám sát; `/actuator/**` tiếp tục cần xác thực. CORS cho GET/POST/PUT/DELETE/OPTIONS ở các origin phát triển đã khai báo.
+- Migration đã phát hành V1–V18 được giữ nguyên. Thay đổi schema tiếp theo phải tạo migration mới, không sửa checksum/history hay dùng repair để che lỗi.
 
 ## Bổ sung nền tảng mốc A — 04/11/2026
 
@@ -10,7 +21,8 @@ Backend Spring Boot chạy ở `http://localhost:8081`, profile `sqlserver`. M�
 |---|---|---|
 | `GET /api/me` | Đã đăng nhập | Hồ sơ hiện tại từ DB, không có password/hash |
 | `POST /api/auth/change-password` | Chính tài khoản | `{currentPassword,newPassword}`; actor từ JWT, không nhận userId để chọn người khác; BCrypt tối thiểu 8 ký tự/tối đa 72 byte UTF-8 |
-| `GET /api/my/profile` | Chính tài khoản | Hồ sơ của actor; query userId không đổi danh tính |
+| `GET /api/my/profile` | Chính tài khoản | Hồ sơ của actor, gồm `version`, `birthDate`, `address` và tên các danh mục tổ chức |
+| `PUT /api/my/profile` | Chính tài khoản | `{fullName,phone,email,address,birthDate,version}`. Để trống các trường liên hệ hoặc ngày sinh bằng `null`. `email` là email liên hệ. Tài khoản đăng nhập do admin cấp. Version cũ trả 409 |
 | `GET /api/workspace/employees` | Admin | Danh sách tham chiếu cho phân ca/form |
 | `GET /api/workspace/employees/page` | Admin | `q`, `status`, `branchId`, `page` từ 0, `size` 1…100; trả `{items,total,page,size}` |
 | `GET /api/workspace/employees/{id}` | Admin | Hồ sơ và version; không trả password/hash |
@@ -23,9 +35,11 @@ Backend Spring Boot chạy ở `http://localhost:8081`, profile `sqlserver`. M�
 | `GET /api/audit` | Admin | `page`, `size` 1…100, `eventType` tùy chọn; trả items/total/page/size với actor/time/before/after/reason |
 | `/api/schedule/catalog/departments` | Admin | GET/POST/DELETE theo hợp đồng catalog chung, bảng mới V18 |
 
-Quan hệ quản lý không được tạo vòng lặp. Hồ sơ lưu trữ không được kích hoạt lại bằng PUT thường. Đổi mật khẩu có audit nhưng không ghi giá trị mật khẩu/hash. Logout xóa JWT phía client; chưa thu hồi từng token. API production kiểm tra lại trạng thái/role từ DB, nên token cũ của tài khoản khóa/lưu trữ không tiếp tục dùng được.
+Quan hệ quản lý không được tạo vòng lặp. Hồ sơ lưu trữ không được kích hoạt lại bằng PUT thường. Đổi mật khẩu có audit nhưng không ghi giá trị mật khẩu/hash. Logout thu hồi token của phiên hiện tại; đổi mật khẩu thu hồi mọi phiên cũ. API production kiểm tra lại trạng thái/role từ DB, nên token cũ của tài khoản khóa/lưu trữ không tiếp tục dùng được.
 
 Báo cáo và chấm công lọc/khóa bằng `period_id`; Employee không đọc được kỳ nháp/không áp dụng qua report/export. Dashboard có cùng employee filter cho giờ và counters; `unconfirmedSchedules` là **số người distinct**, không phải số assignment. Lỗi tranh khóa lịch trả 409 với `RETRY_REQUIRED`; client tải lại trạng thái trước khi thử lại.
+
+`GET /api/reports/work-statistics?from=YYYY-MM-DD&to=YYYY-MM-DD` trả `{totals,employees,shifts}` theo ngày bắt đầu ca, bao gồm cả hai mốc, tối đa 93 ngày. Admin có thể thêm `userId` hoặc `groupId`. Lượt gọi của nhân viên chỉ trả số liệu của actor. `shifts` trả dữ liệu từng ca của một người khi nhân viên tự xem hoặc admin chọn nhân viên. Số phút theo lịch tính từ phân công chính thức hiện hành. Số phút thực tế lấy từ bản chấm công có giờ ra, đã trừ giờ nghỉ, và được tính vào số phút đã duyệt khi bản ghi có trạng thái `approved`.
 
 Rule `understaffed_policy` chỉ ở scope company, giá trị `warn` hoặc `block`, đi qua preview/confirm và ngày hiệu lực. Không còn dùng seed legacy để ghi đè chính sách đã xác nhận. Báo cáo bàn giao nêu quy ước an toàn cộng giờ trong cửa sổ ngày khi các kỳ chồng ngày.
 
@@ -34,7 +48,7 @@ Rule `understaffed_policy` chỉ ở scope company, giá trị `warn` hoặc `bl
 ### 1.1. Xác thực và quyền
 
 - Header: `Authorization: Bearer <token>`, lấy token từ `POST /api/auth/login`.
-- Thiếu token, token sai hoặc hết hạn: `401 {"error":"Unauthorized"}`.
+- Thiếu token, token sai hoặc hết hạn: `401 {"code":"UNAUTHORIZED","error":"Unauthorized","details":[]}`. Token bị thu hồi hoặc danh tính DB thay đổi trả `SESSION_INVALID`.
 - Người gọi và role lấy từ JWT. API **không** nhận `userId`/`role` của người gọi từ body hay query.
 - Hai role: `admin` và `user` (nhân viên). Quyền theo thao tác được kiểm tra trong service; ẩn nút trên giao diện không thay thế bước này.
 
@@ -46,7 +60,7 @@ Các API của kỳ đăng ký, thời gian rảnh và quy tắc trả lỗi ngh
 { "error": "Đã đóng đăng ký — hạn chót 05/10/2026 23:59", "code": "REGISTRATION_CLOSED", "details": ["…"] }
 ```
 
-`error` là thông báo hiển thị được cho người dùng; `code` ổn định để client xử lý; `details` chỉ có khi có danh sách lỗi (ví dụ lỗi từng trường).
+`error` là thông báo hiển thị được cho người dùng; `code` ổn định để client xử lý; `details` luôn là mảng, rỗng khi không có lỗi chi tiết.
 
 | HTTP | Khi nào |
 |---|---|
@@ -66,7 +80,7 @@ Các API của kỳ đăng ký, thời gian rảnh và quy tắc trả lỗi ngh
 | Method | Endpoint | Quyền | Mục |
 |---|---|---|---|
 | POST | `/api/auth/login` | Công khai | — |
-| POST | `/api/auth/logout` | Công khai (chỉ nhắc client bỏ token, không thu hồi JWT) | — |
+| POST | `/api/auth/logout` | Công khai; có Bearer token hợp lệ thì thu hồi phiên đó | — |
 | GET | `/api/health`, `/api/health/database` | Công khai | — |
 | GET | `/api/levels` | Đã đăng nhập | — |
 | GET | `/api/periods` | Admin: mọi kỳ · Nhân viên: kỳ đã công bố áp dụng cho mình | 2.1 |
@@ -173,7 +187,7 @@ Mọi chuyển trạng thái đều ghi `history`, gồm người thực hiện,
 | Endpoint | Ý nghĩa |
 |---|---|
 | `GET /my?periodId=` | Kỳ, bản đăng ký (`status`: `none`/`draft`/`submitted`), `editable` và `statusLabel` tính theo giờ server |
-| `PUT /my?periodId=` | Lưu: tạo mới thành `draft`, hoặc sửa bản đang có và giữ nguyên trạng thái |
+| `PUT /my?periodId=` | Lưu: tạo mới thành `draft`, hoặc sửa bản đang có và giữ nguyên trạng thái. Bản `submitted` cần giữ ít nhất một ngày hoặc ca |
 | `POST /my/submit?periodId=` | Gửi: lưu nội dung trên form với trạng thái `submitted`. Cần ít nhất một ngày |
 
 Body của `PUT` và `POST` là **toàn bộ** các ngày trên form; bản cũ bị thay thế:
@@ -201,6 +215,15 @@ Body của `PUT` và `POST` là **toàn bộ** các ngày trên form; bản cũ 
 | `GET /progress?periodId=` | Số nhân viên áp dụng, đã gửi, đang nháp, chưa đăng ký và danh sách từng người |
 | `GET /summary?periodId=` | Theo từng ngày: ngày cần đăng ký/miễn/đóng, số người rảnh, số người không thể làm, tổng giờ rảnh. Chỉ tính bản đã gửi |
 | `GET /submitted?periodId=` | Chi tiết các bản đã gửi, là nguồn dữ liệu cho phân lịch |
+
+### Tạo ca từ thời khóa biểu đăng ký
+
+- `GET /api/schedule/shifts/registration-candidates` liệt kê ca chờ tạo từ các kỳ đã bắt đầu nhận đăng ký hoặc đã đóng đăng ký. Giờ bắt đầu ca phải còn ở tương lai theo giờ nghiệp vụ.
+- `POST /api/schedule/shifts/registration-candidates/{id}/create` đưa ca vào danh sách xếp lịch, giữ ngày, giờ, số người cần và các lựa chọn đăng ký. Yêu cầu chỉ cần ID của ca. Thành công trả `201`, còn ca đã tạo, hết giờ hoặc không khả dụng trả `409 REGISTRATION_SHIFT_UNAVAILABLE`.
+- `POST /api/schedule/shifts/registration-candidates/create-week` nhận `periodId` và `weekStart` (ngày thứ Hai theo định dạng `YYYY-MM-DD`). Trong một giao dịch, API đưa tất cả ca đủ điều kiện từ thứ Hai đến Chủ nhật của kỳ đó vào danh sách xếp lịch và trả `201` cùng `createdCount`. Nếu tuần không còn ca chờ tạo, API trả `409 REGISTRATION_WEEK_UNAVAILABLE`.
+- `GET /api/schedule/shifts/registration-weeks?periodId=&weekStart=` trả các tuần đã tạo ca và thời khóa biểu của tuần đang chọn cho admin. Với ca chưa bắt đầu, hệ thống đề xuất nhân viên dựa trên đăng ký đã gửi và các giới hạn xếp ca. Ca đã công bố hiển thị người đang được phân công. Đây là thao tác xem trước.
+- `POST /api/schedule/shifts/registration-weeks/publish` nhận `periodId`, `weekStart`, `cells` từ bản xem trước và `confirmUnderstaffed`. Admin công bố khi kỳ đã đóng đăng ký. Hệ thống kiểm tra lại bản xem trước, xếp ca và chạy luồng duyệt/công bố trong một giao dịch. Nhân viên nhận lịch chính thức và thông báo. Bản xem trước thay đổi trả `409 WEEK_PREVIEW_CHANGED`.
+- Chỉ admin được dùng hai API này. Ca chờ tạo có thể được nhân viên chọn trong thời khóa biểu của kỳ và sẽ tham gia xếp lịch sau khi admin tạo ca.
 
 ## 4. Quy tắc — `/api/rules`
 
@@ -294,7 +317,7 @@ Nhãn ghép trên màn hình: "Đã đóng đăng ký · Lịch: Chờ duyệt",
 
 | Mã | HTTP | Ý nghĩa |
 |---|---|---|
-| `UNAUTHORIZED` / `{"error":"Unauthorized"}` | 401 | Chưa đăng nhập, token sai/hết hạn |
+| `UNAUTHORIZED` / `SESSION_INVALID` | 401 | Chưa đăng nhập, token sai/hết hạn, bị thu hồi hoặc danh tính DB đã thay đổi |
 | `FORBIDDEN` | 403 | Không có quyền, kỳ không áp dụng, admin đăng ký thay |
 | `NOT_FOUND` | 404 | Không tìm thấy (kỳ nháp với nhân viên cũng vậy) |
 | `VALIDATION_FAILED` | 400 | Dữ liệu sai; `details` liệt kê từng lỗi |
@@ -329,6 +352,6 @@ Nhãn ghép trên màn hình: "Đã đóng đăng ký · Lịch: Chờ duyệt",
 
 ## 8. Giới hạn hiện tại
 
-- SPA chưa gọi các API trên; màn hình vẫn dùng `localStorage`.
-- Phạm vi chi nhánh/loại nhân viên/nhóm chờ danh mục tổ chức. Ràng buộc hợp đồng/chứng chỉ chưa có dữ liệu.
-- Logout chỉ ở phía client; JWT còn hạn chưa bị thu hồi khi khóa tài khoản.
+- Workspace chính dùng API và SQL Server. `demo.html` là bản demo localStorage cũ.
+- AC-09 cần kiểm thử thủ công với Windows Display Scale 125%/150%; test DPR/zoom trình duyệt chỉ là bằng chứng bổ sung.
+- Triển khai cho nhiều máy vẫn cần cấu hình mạng, HTTPS và vận hành server theo môi trường sử dụng.

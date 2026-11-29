@@ -33,8 +33,14 @@ public class JwtUtil {
 
     /** Issue a signed token containing userId, username and role. */
     public String issue(String userId, String username, String role) {
+        return issue(userId, username, role, 0);
+    }
+
+    public String issue(String userId, String username, String role, int tokenVersion) {
         Instant now = Instant.now();
         return Jwts.builder()
+                .id(java.util.UUID.randomUUID().toString())
+                .claim("tokenVersion", tokenVersion)
                 .subject(userId)
                 .claim("username", username)
                 .claim("role", role)

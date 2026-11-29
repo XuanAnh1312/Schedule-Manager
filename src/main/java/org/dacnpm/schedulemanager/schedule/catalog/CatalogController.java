@@ -77,13 +77,13 @@ public class CatalogController {
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+    public ResponseEntity<Map<String,Object>> badRequest(IllegalArgumentException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("code", "VALIDATION_FAILED", "error", e.getMessage()));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, String>> conflict(DataIntegrityViolationException e) {
+    public ResponseEntity<Map<String,Object>> conflict(DataIntegrityViolationException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(Map.of("error", "Thao tác không thực hiện được: tên đã tồn tại, mã không hợp lệ hoặc mục đang được sử dụng."));
+                .body(Map.of("code", "DATA_CONFLICT", "error", "Thao tác không thực hiện được: tên đã tồn tại, mã không hợp lệ hoặc mục đang được sử dụng."));
     }
 }

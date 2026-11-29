@@ -16,6 +16,41 @@ function Ready([string]$origin) {
 function Open-Application([string]$url) {
     if(-not $NoBrowser){Start-Process $url | Out-Null}
 }
+function Find-CompatibleJava {
+    $candidates=@()
+    if($env:JAVA_HOME){$candidates+=Join-Path $env:JAVA_HOME 'bin/java.exe'}
+    $candidates+=@(Get-Command java.exe -All -ErrorAction SilentlyContinue | ForEach-Object {$_.Source})
+    foreach($jdkRoot in @("$env:ProgramFiles\Java","$env:ProgramFiles\Eclipse Adoptium","$env:ProgramFiles\Microsoft","$env:USERPROFILE\.jdks")){
+        if(Test-Path -LiteralPath $jdkRoot){
+            $candidates+=@(Get-ChildItem -LiteralPath $jdkRoot -Directory | Sort-Object Name -Descending | ForEach-Object {Join-Path $_.FullName 'bin/java.exe'})
+        }
+    }
+    foreach($candidate in ($candidates | Select-Object -Unique)){
+        if(-not (Test-Path -LiteralPath $candidate -PathType Leaf)){continue}
+        $jdkHome=Split-Path (Split-Path $candidate -Parent) -Parent
+        # Oracle javapath entries launch Java but are not JDK installations.
+        $bin=Join-Path $jdkHome 'bin'
+        if(-not (Test-Path -LiteralPath (Join-Path $bin 'java.exe') -PathType Leaf) -or
+           -not (Test-Path -LiteralPath (Join-Path $bin 'javac.exe') -PathType Leaf)){continue}
+        $releaseFile=Join-Path $jdkHome 'release'
+        $major=0
+        if(Test-Path -LiteralPath $releaseFile){
+            $versionLine=Get-Content -LiteralPath $releaseFile | Where-Object {$_ -match '^JAVA_VERSION="'} | Select-Object -First 1
+            if($versionLine -match '^JAVA_VERSION="(\d+)'){$major=[int]$matches[1]}
+        }else{
+            $previousPreference=$ErrorActionPreference
+            try{$ErrorActionPreference='Continue';$versionText=(& $candidate -version 2>&1 | Out-String)}finally{$ErrorActionPreference=$previousPreference}
+            if($versionText -match 'version "(\d+)'){$major=[int]$matches[1]}
+        }
+        if($major -ge 21){
+            $env:JAVA_HOME=$jdkHome
+            $env:Path=$bin+';'+$env:Path
+            Write-Host "Java $major : $candidate"
+            return [pscustomobject]@{Source=$candidate}
+        }
+    }
+    throw 'Can JDK 21 tro len. Cai JDK 21/25/26 va dat JAVA_HOME den thu muc JDK; Java 17 khong chay duoc ung dung nay.'
+}
 function Port-InUse([int]$number) {
     $client=[System.Net.Sockets.TcpClient]::new()
     try {
@@ -43,12 +78,12 @@ try {
         Write-Host 'Da dung he thong. Du lieu SQL Server duoc giu nguyen.'
         exit 0
     }
+    $portRequested=$PSBoundParameters.ContainsKey('Port') -or [bool]$env:APP_PORT
     if($env:APP_PORT){$Port=[int]$env:APP_PORT}
     if($Port -lt 1 -or $Port -gt 65535){throw 'APP_PORT must be 1..65535.'}
     if(-not (Test-Path -LiteralPath (Join-Path $projectRoot '.env'))){throw 'Chua co .env. Xem HUONG_DAN_CHAY_HE_THONG.md; khong ghi de .env da co.'}
     $configurationFingerprint=(Get-FileHash -LiteralPath (Join-Path $projectRoot '.env') -Algorithm SHA256).Hash
-    $java=Get-Command java -ErrorAction SilentlyContinue
-    if(-not $java){throw 'Can Java 21 tro len trong PATH.'}
+    $java=Find-CompatibleJava
     New-Item -ItemType Directory -Force -Path $runtime | Out-Null
     $base="http://127.0.0.1:$Port"
     $browserUrl="http://localhost:$Port"
@@ -69,17 +104,32 @@ try {
     try{$ownsInstanceLock=$instanceLock.WaitOne(0)}catch{
         if($_.Exception.GetBaseException() -is [System.Threading.AbandonedMutexException]){$ownsInstanceLock=$true}else{throw}
     }
-    if(-not $ownsInstanceLock -or (Port-InUse $Port)){
-        $state=$null
-        if(Test-Path -LiteralPath $statePath){try{$state=Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json}catch{}}
-        $existing=if($state){Get-Process -Id $state.processId -ErrorAction SilentlyContinue}else{$null}
-        if($state -and $existing -and $state.port -eq $Port -and $state.projectRoot -eq $projectRoot -and $existing.StartTime.ToUniversalTime().ToString('o') -eq $state.processStartedAt -and (Ready $base)){
-            if($Rebuild -or $state.sourceFingerprint -ne $fingerprint -or $state.configurationFingerprint -ne $configurationFingerprint){throw 'Can build lai hoac ma nguon/.env da thay doi. Dung phien cu bang Ctrl+C hoac --stop, sau do chay lai.'}
-            Write-Host "He thong da chay: $browserUrl"
-            Open-Application $browserUrl
+    $state=$null
+    if(Test-Path -LiteralPath $statePath){try{$state=Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json}catch{}}
+    $runningPort=0
+    $runningId=0
+    if($state -and $state.projectRoot -eq $projectRoot -and
+       [int]::TryParse([string]$state.port,[ref]$runningPort) -and $runningPort -ge 1 -and $runningPort -le 65535 -and
+       [int]::TryParse([string]$state.processId,[ref]$runningId) -and $runningId -gt 0){
+        $existing=Get-Process -Id $runningId -ErrorAction SilentlyContinue
+        if($existing -and $existing.StartTime.ToUniversalTime().ToString('o') -eq $state.processStartedAt){
+            $runningUrl="http://localhost:$runningPort"
+            if($portRequested -and $Port -ne $runningPort){
+                throw "He thong dang chay tai $runningUrl. Chay CHAY_HE_THONG.bat --stop truoc khi doi sang cong $Port."
+            }
+            if(-not (Ready "http://127.0.0.1:$runningPort")){
+                throw "He thong tai $runningUrl chua san sang. Cho khoi dong xong hoac xem $(Join-Path $runtime 'application.log')."
+            }
+            if($Rebuild -or $state.sourceFingerprint -ne $fingerprint -or $state.configurationFingerprint -ne $configurationFingerprint){
+                throw "He thong dang chay tai $runningUrl. Can build lai hoac ma nguon/.env da thay doi. Chay CHAY_HE_THONG.bat --stop, sau do chay lai."
+            }
+            Write-Host "He thong da chay: $runningUrl"
+            Open-Application $runningUrl
             exit 0
         }
-        if(-not $ownsInstanceLock){throw 'He thong dang khoi dong o cua so khac. Cho cua so do bao SAN SANG roi mo lai.'}
+    }
+    if(-not $ownsInstanceLock){throw 'He thong dang khoi dong o cua so khac. Cho cua so do bao SAN SANG roi mo lai.'}
+    if(Port-InUse $Port){
         throw "Cong $Port dang duoc tien trinh khac su dung. Dung phien FE/BE cu hoac dat APP_PORT khac; khong tu dong tat tien trinh khac."
     }
     $build=$null

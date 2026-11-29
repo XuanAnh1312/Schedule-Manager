@@ -19,6 +19,7 @@ async function login(page,username,password){
 async function auth(username,password){const response=await fetch(new URL('/api/auth/login',base),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});return {status:response.status,body:await response.json()};}
 async function restore(){
   if(!passwordChanged)return;
+  changeToken=(await auth(usernames[0],changed)).body.token;
   const response=await fetch(new URL('/api/auth/change-password',base),{method:'POST',headers:{Authorization:'Bearer '+changeToken,'Content-Type':'application/json'},body:JSON.stringify({currentPassword:changed,newPassword:initial})});
   assert.equal(response.status,200,'Restore the requested initial test password');passwordChanged=false;
 }

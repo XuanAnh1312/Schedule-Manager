@@ -106,12 +106,12 @@ public class AssignmentCheckController {
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
+    public ResponseEntity<Map<String,Object>> badRequest(IllegalArgumentException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
     }
 
     @ExceptionHandler(ShiftNotFoundException.class)
-    public ResponseEntity<Map<String, String>> notFound(ShiftNotFoundException e) {
+    public ResponseEntity<Map<String,Object>> notFound(ShiftNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
     }
 }

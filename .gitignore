@@ -8,3 +8,13 @@
 .local-test/
 .local-run/
 node_modules/
+/.agent/
+/.agents/
+/.claude/
+/.codex/
+/.cursor/
+/.gemini/
+/.impeccable/
+/.kiro/
+/skills-lock.json
+*.ai

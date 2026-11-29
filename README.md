@@ -15,7 +15,7 @@ Giao diện chính là `workspace.html`, đọc/ghi dữ liệu nghiệp vụ b�
 ## Kiểm thử và tích hợp
 
 - Unit/controller test: `mvn test`.
-- Hướng dẫn SQL Server, HTTP/E2E, migration và kết quả mốc A: [Docs/moc-a-completion.md](Docs/moc-a-completion.md).
+- Hướng dẫn kiểm thử: [Docs/testing.md](Docs/testing.md); kết quả và các lỗi đã sửa: [báo cáo khắc phục](HUONG_DAN/BAO_CAO_KHAC_PHUC_KIEM_THU.md).
 - Playwright chỉ dùng cho kiểm thử: `npm ci`, `npm run browser:install`.
 
 Các nhánh thành viên từng có migration trùng số. Trước khi nâng cấp database đã chạy migration của một nhánh riêng, đối chiếu lịch sử theo hướng dẫn tích hợp; không bỏ qua lỗi checksum bằng `repair`.

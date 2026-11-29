@@ -1,5 +1,20 @@
 param([string]$TestDatabase = 'ScheduleManager_MocA_Test_20261031', [string]$SqlServer = '.\SQLEXPRESS')
 $ErrorActionPreference = 'Stop'
+# Optional SQL admin authentication, useful for Docker/remote SQL Server.
+# Keep the password in SM_SQL_ADMIN_PASSWORD, never in command arguments or logs.
+$sqlAuth = @('-E')
+if ($env:SM_SQL_ADMIN_USER) {
+    if (-not $env:SM_SQL_ADMIN_PASSWORD) { throw 'Set SM_SQL_ADMIN_PASSWORD for SQL admin authentication' }
+    $sqlAuth = @('-U', $env:SM_SQL_ADMIN_USER)
+}
+function Invoke-QaSql([string]$Database, [string]$Query) {
+    $previousPassword=$env:SQLCMDPASSWORD
+    try {
+        if($env:SM_SQL_ADMIN_USER){$env:SQLCMDPASSWORD=$env:SM_SQL_ADMIN_PASSWORD}
+        & sqlcmd -S $SqlServer @sqlAuth -C -b -d $Database -Q $Query
+        if($LASTEXITCODE -ne 0){throw 'SQL administration failed; check server and admin access'}
+    } finally {$env:SQLCMDPASSWORD=$previousPassword}
+}
 if ($TestDatabase -notmatch '^ScheduleManager_MocA_Test_[A-Za-z0-9_]+$') { throw 'Only a dedicated MocA test database is allowed' }
 New-Item -ItemType Directory -Force .local-test | Out-Null
 $settings = @{}
@@ -11,11 +26,9 @@ $loginName = if($loginName) { $loginName } else { $settings['DB_USERNAME'] }
 if (-not $loginName) { throw 'Missing datasource username in .env' }
 $escapedLogin = $loginName.Replace(']', ']]')
 $sql = "IF DB_ID(N'$testDatabase') IS NULL CREATE DATABASE [$testDatabase];"
-& sqlcmd -S $SqlServer -E -C -b -Q $sql
-if ($LASTEXITCODE -ne 0) { throw 'Cannot create isolated test database' }
+Invoke-QaSql 'master' $sql
 $sql = "IF IS_SRVROLEMEMBER('sysadmin',N'"+$loginName.Replace("'", "''")+"')<>1 BEGIN IF USER_ID(N'" + $loginName.Replace("'", "''") + "') IS NULL CREATE USER [$escapedLogin] FOR LOGIN [$escapedLogin]; ALTER ROLE db_owner ADD MEMBER [$escapedLogin]; END"
-& sqlcmd -S $SqlServer -E -C -b -d $testDatabase -Q $sql
-if ($LASTEXITCODE -ne 0) { throw 'Cannot grant access to isolated test database' }
+Invoke-QaSql $testDatabase $sql
 $testUrl = $settings['spring.datasource.url']
 if (-not $testUrl) {
     $dbHost = if($settings['DB_HOST']) { $settings['DB_HOST'] } else { 'localhost' }

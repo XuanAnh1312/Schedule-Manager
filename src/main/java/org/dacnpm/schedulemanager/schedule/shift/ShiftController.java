@@ -43,10 +43,21 @@ public class ShiftController {
     public record EmergencyRequest(String reason, ShiftRequest shift) {
     }
 
-    private final ShiftService service;
+    public record RegistrationWeekRequest(String periodId, LocalDate weekStart) {
+    }
 
-    public ShiftController(ShiftService service) {
+    public record RegistrationWeekResult(int createdCount) {
+    }
+
+    public record PublishWeekRequest(String periodId, LocalDate weekStart,
+                                    List<RegistrationWeekSchedule.Cell> cells, boolean confirmUnderstaffed) {}
+
+    private final ShiftService service;
+    private final RegistrationWeekSchedule registrationSchedule;
+
+    public ShiftController(ShiftService service, RegistrationWeekSchedule registrationSchedule) {
         this.service = service;
+        this.registrationSchedule = registrationSchedule;
     }
 
     @GetMapping
@@ -67,6 +78,37 @@ public class ShiftController {
     @PostMapping
     public ResponseEntity<ShiftDetail> create(@RequestBody ShiftRequest request, Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request, actor(authentication)));
+    }
+
+    @GetMapping("/registration-candidates")
+    public List<ShiftRepository.RegistrationCandidate> registrationCandidates() {
+        return service.registrationCandidates();
+    }
+
+    @PostMapping("/registration-candidates/{id}/create")
+    public ResponseEntity<ShiftDetail> createFromRegistration(@PathVariable String id, Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(service.activateRegistrationCandidate(id, actor(authentication)));
+    }
+
+    @PostMapping("/registration-candidates/create-week")
+    public ResponseEntity<RegistrationWeekResult> createRegistrationWeek(@RequestBody RegistrationWeekRequest request,
+                                                                         Authentication authentication) {
+        int count = service.activateRegistrationWeek(request.periodId(), request.weekStart(), actor(authentication));
+        return ResponseEntity.status(HttpStatus.CREATED).body(new RegistrationWeekResult(count));
+    }
+
+    @GetMapping("/registration-weeks")
+    public RegistrationWeekSchedule.View registrationWeekSchedule(@RequestParam String periodId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate weekStart) {
+        return registrationSchedule.view(periodId, weekStart);
+    }
+
+    @PostMapping("/registration-weeks/publish")
+    public ResponseEntity<Void> publishRegistrationWeek(@RequestBody PublishWeekRequest request, Authentication auth) {
+        registrationSchedule.publish(request.periodId(), request.weekStart(), request.cells(),
+                request.confirmUnderstaffed(), actor(auth));
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/bulk")
@@ -120,23 +162,24 @@ public class ShiftController {
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+    public ResponseEntity<Map<String,Object>> badRequest(IllegalArgumentException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("code", "VALIDATION_FAILED", "error", e.getMessage()));
     }
 
     @ExceptionHandler(ShiftNotFoundException.class)
-    public ResponseEntity<Map<String, String>> notFound(ShiftNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+    public ResponseEntity<Map<String,Object>> notFound(ShiftNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("code", "NOT_FOUND", "error", e.getMessage()));
     }
 
     @ExceptionHandler(ShiftVersionConflictException.class)
-    public ResponseEntity<Map<String, String>> conflict(ShiftVersionConflictException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+    public ResponseEntity<Map<String,Object>> conflict(ShiftVersionConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "STALE_VERSION", "error", e.getMessage()));
     }
 
     @ExceptionHandler(ShiftRejectedException.class)
     public ResponseEntity<Map<String, Object>> rejected(ShiftRejectedException e) {
         Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", "VALIDATION_FAILED");
         body.put("error", e.getMessage());
         body.put("errors", e.errors());
         body.put("violations", e.violations());

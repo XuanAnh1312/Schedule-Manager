@@ -8,3 +8,22 @@ form{display:grid;gap:12px}.toolbar{display:flex;align-items:center;justify-cont
 @media(max-width:390px){main{padding:0 8px}.cards{grid-template-columns:1fr 1fr}.stat{padding:10px}.stat strong{font-size:1.22rem}.buttons button{flex:1}.box{padding:12px}h1{font-size:1.25rem}th,td{font-size:.78rem}}
 
 .chart-row{display:grid;grid-template-columns:minmax(100px,180px) minmax(0,1fr) 95px;gap:10px;align-items:center;margin:8px 0;font-size:.86rem}.chart-track{height:13px;border-radius:8px;background:#e0e8f5;overflow:hidden}.chart-bar{height:100%;background:#2b5ac1;border-radius:8px}.chart-row strong{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}@media(max-width:390px){.chart-row{grid-template-columns:90px minmax(0,1fr) 70px;gap:6px;font-size:.75rem}}
+.password-field label{margin-bottom:5px}
+.password-control{position:relative}
+.password-control input{min-height:44px;padding-inline-end:50px}
+.password-control input::-ms-reveal{display:none}
+.password-toggle{
+  position:absolute;inset-block-start:0;inset-inline-end:0;
+  display:grid;place-items:center;width:44px;height:44px;padding:0;
+  background:transparent;color:#183d8a;
+}
+.password-toggle:hover{background:#e5edfc}
+.password-toggle:focus-visible{outline-offset:-4px}
+.password-toggle:not([data-revealed]) .password-slash{display:none}
+:root{font-family:"Be Vietnam Pro","Segoe UI",Arial,sans-serif;background:#fafaf7;color:#202925}
+.top{background:#234d3e}.box,.stat,.scroll{border-color:#dedfd8;box-shadow:none}
+button,.chart-bar{background:#234d3e}.secondary{background:#e3eae2;color:#234d3e}
+.danger{background:#963833}.stat strong,a{color:#234d3e}.stat span,.help{color:#576459}
+th{background:#f3f3ef;color:#45534c}.chart-track{background:#e4e8e1}
+input,select,textarea{border-color:#cdd2ca;color:#202925}
+.password-toggle{background:transparent;color:#234d3e}

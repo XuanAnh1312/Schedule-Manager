@@ -1,4 +1,4 @@
-param([switch]$Offline)
+param([switch]$Offline, [string]$SqlServer = '.\SQLEXPRESS')
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if (Get-NetTCPConnection -LocalPort 8082 -State Listen -ErrorAction SilentlyContinue) {
@@ -13,7 +13,7 @@ $previousItUser=$env:SM_IT_DB_USER
 $previousItPassword=$env:SM_IT_DB_PASSWORD
 try {
     # Never drop databases or reuse a production database. Keep old evidence for diagnosis.
-    & "$PSScriptRoot/prepare-moc-a-db.ps1" -TestDatabase "ScheduleManager_MocA_Test_Issue5_$stamp"
+    & "$PSScriptRoot/prepare-moc-a-db.ps1" -SqlServer $SqlServer -TestDatabase "ScheduleManager_MocA_Test_Issue5_$stamp"
     Copy-Item .local-test/application-testdb.properties .local-test/issue5-db.properties
     $settings=@{}
     Get-Content .local-test/issue5-db.properties | ForEach-Object {
@@ -22,7 +22,7 @@ try {
     $env:SM_IT_DB_URL=$settings['spring.datasource.url']
     $env:SM_IT_DB_USER=$settings['spring.datasource.username']
     $env:SM_IT_DB_PASSWORD=$settings['spring.datasource.password']
-    & "$PSScriptRoot/prepare-moc-a-db.ps1" -TestDatabase "ScheduleManager_MocA_Test_$stamp"
+    & "$PSScriptRoot/prepare-moc-a-db.ps1" -SqlServer $SqlServer -TestDatabase "ScheduleManager_MocA_Test_$stamp"
     $env:SM_RUN_SQL_TESTS='true'
     $mavenCommand='mvn -B package -Dmoc.build.directory=.local-test/build -Dtest=*Test,IntegratedMocAIT,IssueFiveFlowIT'
     if($Offline){$mavenCommand='mvn -o -B package -Dmoc.build.directory=.local-test/build -Dtest=*Test,IntegratedMocAIT,IssueFiveFlowIT'}
@@ -35,6 +35,10 @@ try {
     if($LASTEXITCODE -ne 0){throw 'Browser tests failed: see .local-test/moc-a-browser-current.log'}
     & cmd.exe /d /c 'node tests/frontend-host.mjs > .local-test/frontend-host.log 2>&1'
     if($LASTEXITCODE -ne 0){throw 'Frontend host tests failed: see .local-test/frontend-host.log'}
+    & cmd.exe /d /c 'node --test tests/attendance-window.test.mjs > .local-test/attendance-window.log 2>&1'
+    if($LASTEXITCODE -ne 0){throw 'Midnight fixture regression failed: see .local-test/attendance-window.log'}
+    & cmd.exe /d /c 'node tests/report-regressions.mjs > .local-test/report-regressions.log 2>&1'
+    if($LASTEXITCODE -ne 0){throw 'Report regression checks failed: see .local-test/report-regressions.log'}
     $manifest=@()
     foreach($path in (& rg --files src js css tests HUONG_DAN | Sort-Object)) {
         if($path.EndsWith('.md')){continue}

@@ -2,19 +2,19 @@
 
 Ngày: 04/11/2026. Người nhận: senior/phụ trách tích hợp. Chuẩn đối chiếu: `task_v1.1.md`, giữ nguyên nội dung tài liệu task.
 
-> Cập nhật 05/11/2026: đã làm rõ luồng chỉ Admin cấp tài khoản, bổ sung xác nhận mật khẩu mới và chặn tự đăng ký ở lớp bảo mật. Đã cấp 5 tài khoản test theo yêu cầu và xác minh đăng nhập/đổi mật khẩu trên frontend. Lượt kiểm thử cho cập nhật này đạt 349 test (`*Test,IntegratedMocAIT`) và browser; đây là phạm vi chạy riêng, không thay con số 355 của lượt nghiệm thu mốc A trước đó. Xem [tài khoản và kiểm tra chức năng](TAI_KHOAN_NHAN_VIEN_TEST.md), `KET_QUA_TAI_KHOAN_NHAN_VIEN.json`; manifest cũ vẫn nhận diện bản nghiệm thu ngày 04/11, không đại diện toàn bộ bản cập nhật 05/11.
+> Cập nhật 05/11/2026: đã làm rõ luồng chỉ Admin cấp tài khoản, bổ sung xác nhận mật khẩu mới và chặn tự đăng ký ở lớp bảo mật. Đã cấp 5 tài khoản test theo yêu cầu và xác minh đăng nhập/đổi mật khẩu trên frontend. Lượt kiểm thử cho cập nhật này đạt 349 test (`*Test,IntegratedMocAIT`) và browser; đây là phạm vi chạy riêng, không thay con số 355 của lượt nghiệm thu mốc A trước đó. Xem [tài khoản và kiểm tra chức năng](TAI_KHOAN_NHAN_VIEN_TEST.md). Các file JSON/log kiểm thử cũ đã được dọn ngày 22/11/2026; kết quả đợt sửa mới nhất nằm trong [báo cáo khắc phục](BAO_CAO_KHAC_PHUC_KIEM_THU.md).
 
-> Cập nhật cách chạy: hai `.bat` FE/BE đã được thay bằng **`CHAY_HE_THONG.bat`**, một tiến trình Spring Boot phục vụ giao diện và API cùng cổng 8080, ghi trực tiếp vào `ScheduleManager`. Launcher kiểm tra trạng thái ứng dụng/database trước khi mở browser, dùng lại build hợp lệ, chống chạy trùng bằng mutex và hỗ trợ `--stop`. Đã kiểm tra dừng/khởi động lại, đăng nhập 5 nhân viên, sửa hồ sơ từ UI rồi xác nhận trực tiếp bằng truy vấn SQL và đọc lại từ tài khoản khác. Dữ liệu dùng trong kiểm tra được khôi phục sau đó; không tạo lại database QA. Bằng chứng: `KET_QUA_KHOI_DONG_CHUNG.json`. Node proxy chỉ còn là công cụ kiểm thử phụ, không cần để sử dụng hệ thống.
+> Cập nhật cách chạy: hai `.bat` FE/BE đã được thay bằng **`CHAY_HE_THONG.bat`**, một tiến trình Spring Boot phục vụ giao diện và API cùng cổng 8080, ghi trực tiếp vào `ScheduleManager`. Launcher kiểm tra trạng thái ứng dụng/database trước khi mở browser, dùng lại build hợp lệ, chống chạy trùng bằng mutex và hỗ trợ `--stop`. Đã kiểm tra dừng/khởi động lại, đăng nhập 5 nhân viên, sửa hồ sơ từ UI rồi xác nhận trực tiếp bằng truy vấn SQL và đọc lại từ tài khoản khác. Dữ liệu dùng trong kiểm tra được khôi phục sau đó; không tạo lại database QA. Node proxy chỉ còn là công cụ kiểm thử phụ, không cần để sử dụng hệ thống.
 
 ## 1. Kết quả em bàn giao
 
-Em đã đưa bản tích hợp `4455742` vào nhánh làm việc hiện tại, tiếp nhận phần auth/hồ sơ của nhánh Anh và các sửa local đã có, sau đó sửa các lỗi phát hiện bằng SQL Server/HTTP/browser thật. Người dùng đã yêu cầu commit và đưa bản hiện tại lên `main` với mức hoàn thành tự đánh giá. Chốt **93% theo 13/14 AC đã nghiệm thu**, giữ bước Windows Scale ở trạng thái chờ. SHA nền `4455742` không đại diện toàn bộ bản hoàn thiện: dùng manifest SHA-256 để nhận diện đúng mã nguồn/test đã chạy. Commit/push không thay thế nghiệm thu 100%.
+Em đã đưa bản tích hợp `4455742` vào nhánh làm việc hiện tại, tiếp nhận phần auth/hồ sơ của nhánh Anh và các sửa local đã có, sau đó sửa các lỗi phát hiện bằng SQL Server/HTTP/browser thật. Người dùng đã yêu cầu commit và đưa bản hiện tại lên `main` với mức hoàn thành tự đánh giá. Chốt **93% theo 13/14 AC đã nghiệm thu**, giữ bước Windows Scale ở trạng thái chờ. SHA nền `4455742` không đại diện toàn bộ bản hoàn thiện: khi nghiệm thu lại cần ghi bản mã và sinh bằng chứng mới bằng bộ test được giữ trong repo. Commit/push không thay thế nghiệm thu 100%.
 
 **Phần tự động đã có kết quả đạt:** 355 Java test, gồm unit/controller/wiring và hai bộ SQL Server integration, không failure/error/skip; 20 nhóm kịch bản HTTP; browser Admin/Employee ở sáu viewport, DPR/zoom, dữ liệu sau refresh/logout/login và trình duyệt độc lập; frontend proxy; diễn tập backup/restore SQL Server.
 
 **Chưa đề nghị ký nghiệm thu mốc A 100%:** máy kiểm thử đang có Windows system DPI 96, tương ứng 100%. AC-09 còn yêu cầu thử Windows Display Scale thật khác 100%. DPR 1.25 và CSS zoom 125% đã được thử nhưng không được ghi thay cho kết quả OS scale. Em đã yêu cầu người dùng chuyển cấu hình và xác nhận để chạy tiếp. Cập nhật 05/11/2026: theo yêu cầu mới của người dùng, đã xóa các file review sau khi ghi trạng thái và việc còn thiếu tại mục 3.6 của `task_v1.1.md`; vẫn giữ tài liệu task và hồ sơ bàn giao, không thay đổi kết luận AC-09.
 
-Những con số trên cần đọc cùng `KET_QUA_KIEM_THU.json` và log của lượt cuối. Không dùng log ngày 31/10 hoặc log chạy trước bản sửa để chứng nhận bản bàn giao hiện tại.
+Những con số trên ghi nhận lượt bàn giao cũ. File kết quả/log cũ đã được dọn theo yêu cầu ngày 22/11/2026; khi nghiệm thu bản mới phải chạy lại bộ test, không dùng số liệu cũ để chứng nhận mã mới.
 
 ## 2. Các chức năng đã có trong bản hiện tại
 
@@ -54,7 +54,7 @@ Giao diện thật là `workspace.html`, `js/workspace.js`, `attendance.html`, `
 - Module gọi duyệt đổi/nghỉ/nhận ca phát notification nghiệp vụ; lõi lịch ghi version/history nhưng không phát thêm notification trùng. Sửa lịch trực tiếp phát sự kiện lịch. Outbox và mutation cùng transaction.
 - Swap/request gặp vi phạm thuộc nhóm ngoại lệ vẫn bị chặn nếu chưa có quy trình preview/xác nhận phù hợp; không âm thầm bỏ qua validation để duyệt.
 - Admin V1 có quyền toàn công ty; Employee chỉ nguồn dữ liệu cá nhân theo chính sách. Các role Owner/HR/Scheduler/Payroll/Learning/Department Manager và scope quản lý chi nhánh là phần cần thiết kế kỹ ở mốc B.
-- Logout hiện xóa JWT phía client. Khóa/lưu trữ/đổi role được kiểm tra lại từ DB trên API production; chưa có cơ chế thu hồi từng JWT sau logout/đổi mật khẩu.
+- Cập nhật 15/11/2026: logout thu hồi token của phiên hiện tại trong SQL Server; đổi mật khẩu tăng phiên bản token để hủy mọi phiên cũ. Khóa/lưu trữ/đổi role tiếp tục được kiểm tra lại từ DB trên API production. Xem [báo cáo khắc phục kiểm thử](BAO_CAO_KHAC_PHUC_KIEM_THU.md).
 
 ## 5. Ma trận nghiệm thu và bằng chứng
 
@@ -97,7 +97,7 @@ Không đưa `.env`, `browser-fixture.json`, cấu hình DB QA hay backup vào b
 - Chưa đóng bước Windows Scale thật nên chưa ký đủ AC-09. Review đã được dọn ngày 05/11/2026 theo yêu cầu; việc còn lại tiếp tục theo dõi trong `task_v1.1.md`.
 - Engine hiện là heuristic/greedy, không có cam kết tối ưu toàn cục hay chứng minh chi phí tối thiểu. Cần fixture thực tế và benchmark trước SC-01/SC-02.
 - Quản lý quyền V1 còn đơn giản Admin/Employee; chưa đủ ma trận role/scope cho các module chứa dữ liệu lương, hợp đồng và đánh giá.
-- JWT stateless chưa có deny-list/session registry; chính sách thu hồi phiên sau đổi mật khẩu cần thiết kế nếu senior yêu cầu ở mốc B.
+- JWT đã có deny-list bền vững và phiên bản tài khoản từ V19. Mốc B cần tiếp tục duy trì kiểm thử đăng xuất/đổi mật khẩu và xem xét màn hình quản lý các phiên nếu cần.
 - Workspace JS còn nhiều hàm/biểu thức dồn trong một file; nên tách API client, form components và từng màn hình khi mở rộng, giữ các test hiện có để tránh hồi quy.
 - UI chấm công vẫn là iframe. Đã test shared JWT và responsive, nhưng khi tách nhiều frontend cần cân nhắc thay bằng module cùng shell để giảm hai luồng session/error.
 - Outbox có retry/trạng thái failed/dead; chưa có dashboard vận hành và thao tác retry có quyền/audit cho người vận hành. Mốc B cần bổ sung trước khi mở thêm email/kênh ngoài.
@@ -106,7 +106,7 @@ Không đưa `.env`, `browser-fixture.json`, cấu hình DB QA hay backup vào b
 
 ## 7. Đề xuất làm mốc B theo thứ tự phụ thuộc
 
-Em đề xuất senior chốt xong AC-09 rồi tạo baseline nghiệm thu, commit mã nguồn và evidence tóm tắt. Không force-push các nhánh thành viên. Migration mới tiếp theo là **V19**; mỗi người nhận version trước khi tạo migration, không sửa V1–V18 đã áp dụng.
+Em đề xuất senior chốt xong AC-09 rồi tạo baseline nghiệm thu, commit mã nguồn và evidence tóm tắt. Không force-push các nhánh thành viên. V19 đã dành cho thu hồi phiên trong đợt sửa kiểm thử 15/11/2026; migration tiếp theo là **V20**. Mỗi người nhận version trước khi tạo migration, không sửa V1–V19 đã áp dụng.
 
 | Đợt | Task/chủ trì | Việc cần chốt trước khi code | Đầu ra và nghiệm thu đề xuất |
 |---|---|---|---|

@@ -24,7 +24,7 @@ public class DatabaseHealthController {
     }
 
     @GetMapping("/api/health/database")
-    public ResponseEntity<Map<String, String>> databaseHealth() {
+    public ResponseEntity<Map<String,Object>> databaseHealth() {
         try {
             jdbcTemplate.queryForObject("SELECT 1", Integer.class);
             return ResponseEntity.ok(Map.of("status", "UP", "database", "connected"));

@@ -85,7 +85,7 @@ class IntegratedMocAIT {
         String body=json.writeValueAsString(Map.of("employeeCode","ISSUED_TEST","username",username,"password",initial,"fullName","Employee issued by Admin","status","active","email",username,"role","admin"));
         mvc.perform(post("/api/workspace/employees").contentType("application/json").content(body)).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/workspace/employees").header("Authorization","Bearer "+employeeToken).contentType("application/json").content(body)).andExpect(status().isForbidden());
-        var created=mvc.perform(post("/api/workspace/employees").header("Authorization","Bearer "+adminToken).contentType("application/json").content(body)).andExpect(status().isOk()).andReturn();
+        var created=mvc.perform(post("/api/workspace/employees").header("Authorization","Bearer "+adminToken).contentType("application/json").content(body)).andExpect(status().isCreated()).andReturn();
         String id=json.readTree(created.getResponse().getContentAsString()).get("id").asText();
         var row=jdbc.queryForMap("SELECT role,password_hash FROM users WHERE id=?",id);
         assertThat(row.get("role")).isEqualTo("user");

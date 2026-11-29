@@ -60,4 +60,4 @@ Có thể đặt `SM_SEED_URL` để chọn backend QA local, chẳng hạn `htt
 - 349 test unit/controller/SQL Server integration đạt, không failure/error/skip (`*Test,IntegratedMocAIT`). Các test mới kiểm tra cấp tài khoản chỉ bởi Admin, chống giả role, trùng tài khoản, đổi mật khẩu của chính mình và chặn tự đăng ký.
 - Cả 5 tài khoản đã đăng nhập qua giao diện frontend; Employee không có quyền tạo tài khoản hoặc mở chức năng quản trị nhân viên.
 - Đã thử đổi mật khẩu qua UI, chặn xác nhận không khớp, kiểm tra mật khẩu cũ/mới và khôi phục về `Test@123` sau test. Không còn tài khoản test nào bị giữ ở mật khẩu tạm của bài kiểm thử.
-- Kết quả: `KET_QUA_TAI_KHOAN_NHAN_VIEN.json`. Bộ browser có thể chạy lại bằng `node tests/employee-accounts-browser.mjs` trên ứng dụng local với các tài khoản test này; bài kiểm thử sẽ tạm đổi rồi khôi phục mật khẩu của tài khoản Tường.
+- Bộ browser có thể chạy lại bằng `node tests/employee-accounts-browser.mjs` trên ứng dụng local với các tài khoản test này; bài kiểm thử sẽ tạm đổi rồi khôi phục mật khẩu của tài khoản Tường.

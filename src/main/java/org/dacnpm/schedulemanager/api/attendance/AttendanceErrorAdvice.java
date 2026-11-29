@@ -11,11 +11,11 @@ import java.util.Map;
 @RestControllerAdvice(assignableTypes = {AttendanceController.class, org.dacnpm.schedulemanager.api.report.ReportController.class})
 public class AttendanceErrorAdvice {
     @ExceptionHandler(ResponseStatusException.class)
-    ResponseEntity<Map<String,String>> expected(ResponseStatusException e){
+    ResponseEntity<Map<String,Object>> expected(ResponseStatusException e){
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", e.getReason()==null?"Yêu cầu không hợp lệ":e.getReason()));
     }
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    ResponseEntity<Map<String,String>> invalid(HttpMessageNotReadableException e){
+    ResponseEntity<Map<String,Object>> invalid(HttpMessageNotReadableException e){
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error","JSON không hợp lệ"));
     }
 }

@@ -104,7 +104,7 @@ public class ShiftRequestService {
                 .filter(UserDirectory.Employee::activeEmployee)
                 .orElseThrow(() -> ApiException.badRequest("INVALID_TARGET", "Người nhận không tồn tại hoặc đã bị khóa."));
 
-        AssignmentInfo source = requireOwnFutureAssignment(in.sourceAssignmentId(), me.id(), "Ca của bạn");
+        AssignmentInfo source = requireOwnFutureAssignment(in.sourceAssignmentId(), me.id(), "Ca của bạn", true);
         AssignmentInfo targetAssignment = null;
         if (TYPE_SWAP.equals(type)) {
             targetAssignment = requireOwnFutureAssignment(in.targetAssignmentId(), target.id(), "Ca của người nhận");
@@ -332,9 +332,9 @@ public class ShiftRequestService {
 
     /** Gợi ý đồng nghiệp có thể làm thay một ca của tôi (kèm lý do không đủ điều kiện). */
     public List<Candidate> coverCandidates(CurrentUser me, String assignmentId) {
-        AssignmentInfo source = requireOwnFutureAssignment(assignmentId, me.id(), "Ca của bạn");
+        AssignmentInfo source = requireOwnFutureAssignment(assignmentId, me.id(), "Ca của bạn", true);
         List<Candidate> result = new ArrayList<>();
-        for (UserDirectory.Employee e : users.activeEmployees()) {
+        for (UserDirectory.Employee e : users.activeEmployeesForShift(source.shiftId())) {
             if (e.id().equals(me.id())) continue;
             List<String> reasons = blockingMessages(validator.validate(e.id(), source.shiftId(), me.id(), Set.of(), null));
             result.add(new Candidate(e.id(), e.fullName(), reasons.isEmpty(), reasons));
@@ -368,11 +368,16 @@ public class ShiftRequestService {
     /* ── Hỗ trợ ──────────────────────────────────────────────────────────── */
 
     private AssignmentInfo requireOwnFutureAssignment(String assignmentId, String ownerId, String what) {
+        return requireOwnFutureAssignment(assignmentId, ownerId, what, false);
+    }
+
+    private AssignmentInfo requireOwnFutureAssignment(String assignmentId, String ownerId, String what, boolean enforceOwnership) {
         if (assignmentId == null) {
             throw ApiException.badRequest("REQUIRED", what + " là bắt buộc.");
         }
         AssignmentInfo a = schedule.findAssignment(assignmentId)
                 .orElseThrow(() -> ApiException.badRequest("INVALID_ASSIGNMENT", what + " không tồn tại."));
+        if (enforceOwnership && !ownerId.equals(a.userId())) throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN,"FORBIDDEN","Không có quyền sử dụng phân công của người khác.");
         if (!a.confirmed() || !ownerId.equals(a.userId())) {
             throw ApiException.conflict("SCHEDULE_CHANGED", what + " không còn thuộc người này (lịch đã thay đổi).");
         }

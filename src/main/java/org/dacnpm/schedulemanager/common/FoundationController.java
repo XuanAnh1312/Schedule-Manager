@@ -26,7 +26,8 @@ public class FoundationController {
     }
 
     public record LevelInput(String name,String description,String color,Integer order) {}
-    @PostMapping("/api/workspace/levels") @Transactional
+    @PostMapping("/api/workspace/levels")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED) @Transactional
     public Map<String,String> createLevel(@RequestBody LevelInput in) {
         var actor=CurrentUser.require();actor.requireAdmin();validate(in);String id=Ids.next("lvl");
         jdbc.update("INSERT INTO levels(id,name,description,color,sort_order) VALUES(?,?,?,?,?)",id,in.name(),in.description(),in.color(),in.order());
@@ -53,7 +54,7 @@ public class FoundationController {
             ||(in.description()!=null&&in.description().length()>500))throw ApiException.badRequest("INVALID_LEVEL","Kiểm tra tên, màu #RRGGBB, thứ tự và mô tả Level.");
     }
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
-    public org.springframework.http.ResponseEntity<Map<String,String>> conflict() {
+    public org.springframework.http.ResponseEntity<Map<String,Object>> conflict() {
         return org.springframework.http.ResponseEntity.status(409).body(Map.of("code","CATALOG_CONFLICT","error","Tên/thứ tự đã tồn tại hoặc danh mục đang được sử dụng."));
     }
 }

@@ -62,6 +62,10 @@ await call('/api/periods/'+period.id+'/archive',admin,'POST',{version:current.ve
 const submitted=await call('/api/schedule/plans/'+plan.id+'/submit',admin,'POST',{expectedVersion:plan.version});
 const approved=await call('/api/schedule/plans/'+plan.id+'/approve',admin,'POST',{expectedVersion:submitted.plan.version});
 await call('/api/schedule/plans/'+plan.id+'/publish',admin,'POST',{expectedVersion:approved.plan.version,confirmUnderstaffed:false});
+const publishedAudit=await call('/api/audit?eventType=plan_publish',admin);
+assert.equal(publishedAudit.references[plan.id],plan.name);
+assert.match(publishedAudit.references[shifts[0].id],/^Ca E2E 1 · /);
+assert.match(publishedAudit.references[shifts[1].id],/^Ca E2E 2 · /);
 ok('Nháp → duyệt → công bố; không archive kỳ khi còn nháp');
 const mine=p=>call('/api/my/schedule?from='+period.startDate+'&to='+period.endDate,p.token);
 const stats=(token,from=period.startDate,to=period.endDate,filters='',status=200)=>
@@ -137,7 +141,9 @@ ok('Archive và tạo phương án đồng thời: một thao tác thắng, khô
 const profile=await call('/api/workspace/employees/'+first.id,admin);
 const department=await call('/api/schedule/catalog/departments',admin,'POST',{name:'Bộ phận '+prefix},201);
 const group=await call('/api/schedule/catalog/work_groups',admin,'POST',{name:'Nhóm '+prefix},201);
-const profileBody={...employeeUpdate,status:'active',phone:'0901234567',email:prefix+'@example.test',joinDate:localDate(0),departmentId:department.id,managerId:people[1].id,groupId:group.id,version:profile.version};
+const fullTime=(await call('/api/schedule/catalog/employee_types',admin)).find(type=>type.name==='Toàn thời gian')
+  ||await call('/api/schedule/catalog/employee_types',admin,'POST',{name:'Toàn thời gian'},201);
+const profileBody={...employeeUpdate,status:'active',phone:'0901234567',email:prefix+'@example.test',joinDate:localDate(0),employeeTypeId:fullTime.id,departmentId:department.id,managerId:people[1].id,groupId:group.id,version:profile.version};
 await call('/api/workspace/employees/'+first.id,admin,'PUT',profileBody);
 await call('/api/workspace/employees/'+first.id,admin,'PUT',profileBody,409);
 const freshToken=await login(first.username,fixturePassword);

@@ -11,7 +11,17 @@
   const admin = () => state.me?.role === 'admin';
   const day = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   /** Thời điểm UTC từ API → giờ Asia/Ho_Chi_Minh để hiển thị. */
-  const utcLabel = value => value ? new Date(String(value).replace(' ','T')+(String(value).endsWith('Z')?'':'Z')).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : '—';
+  function utcLabel(value){
+    if(value==null||value==='')return 'Chưa có thông tin';
+    let instant;
+    if(typeof value==='number'||(typeof value==='string'&&/^\d{12,}$/.test(value)))instant=new Date(Number(value));
+    else if(typeof value==='string'){
+      const normalized=value.trim().replace(' ','T');
+      instant=new Date(normalized+(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(normalized)?'':'Z'));
+    }
+    if(!instant||Number.isNaN(instant.getTime()))return 'Không xác định được thời gian';
+    return new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(instant);
+  }
   const url = (path,params={}) => path+'?'+new URLSearchParams(Object.entries(params).filter(([,v])=>v!==''&&v!=null));
   const notice = (message,error=false) => {$('notice').textContent=message;$('notice').className=error?'error':'';};
   const warnBeforeUnload=event=>{event.preventDefault();event.returnValue='';};
@@ -97,6 +107,28 @@
     input.required=!!def.required;input.disabled=!!def.disabled;
     const value=values[def.key]??def.value??'';
     if(def.type==='checkbox')input.checked=!!value;else if(def.multiple){for(const option of input.options)option.selected=(value||[]).includes(option.value);}else if(!def.options||value!==''||!def.required)input.value=value;
+    if(def.revealPassword){
+      const group=el('div',null,'password-field'),control=el('div',null,'password-control');
+      const toggle=$('password-toggle').cloneNode(true);
+      input.id='editor-'+def.key;
+      input.autocomplete='new-password';
+      input.autocapitalize='none';
+      input.spellcheck=false;
+      label.htmlFor=input.id;
+      toggle.removeAttribute('id');
+      toggle.setAttribute('aria-controls',input.id);
+      setPasswordVisibility(input,toggle,false);
+      toggle.onclick=()=>setPasswordVisibility(input,toggle,input.type==='password');
+      control.append(input,toggle);
+      group.append(label,control);
+      if(def.help){
+        const help=el('small',def.help);
+        help.id=input.id+'-help';
+        input.setAttribute('aria-describedby',help.id);
+        group.append(help);
+      }
+      return {label:group,input};
+    }
     label.append(input);if(def.help)label.append(el('small',def.help));return {label,input};
   }
   function edit(title,definitions,values,save,saveLabel='Lưu',afterSave=async()=>{await render();notice('Đã lưu thay đổi.');}) {
@@ -172,6 +204,18 @@
     return null;
   }
 
+  const staffingLevels=[['lvl1','Level 1'],['lvl2','Level 2'],['lvl3','Level 3'],['lvl4','Manager']];
+  function staffingFields(row={}) {
+    return staffingLevels.map(([id,label])=>({
+      key:id,label,type:'number',min:0,step:1,required:true,disabled:id==='lvl4',
+      value:id==='lvl4'?1:(row.levelRequirements?.[id]??(id==='lvl1'&&!row.levelRequirements?Math.max(0,(row.required??1)-1):0))
+    }));
+  }
+  function checkStaffing(required,levels) {
+    if(levels.lvl4!==1||Object.values(levels).some(n=>!Number.isInteger(n)||n<0)||
+       Object.values(levels).reduce((sum,n)=>sum+n,0)!==required)
+      throw new Error('Tổng số lượng trong Details phải bằng Số người cần, gồm đúng 1 Manager.');
+  }
   async function showRegistrationDefaults() {
     const sequence=++renderSequence;
     const defaults=await api('/api/periods/registration-defaults');
@@ -183,7 +227,7 @@
     const countValue=()=>choiceValue==='other'?customCount:choiceValue;
     const snapshot=()=>JSON.stringify([
       [...days].sort(),countValue(),
-      rows.slice(0,Number(countValue())).map(row=>[row.startTime.slice(0,5),row.endTime.slice(0,5),row.required])
+      rows.slice(0,Number(countValue())).map(row=>[row.startTime.slice(0,5),row.endTime.slice(0,5),row.required,row.levelRequirements])
     ]);
     const saved=snapshot();
     $('content').replaceChildren();
@@ -265,11 +309,21 @@
             row.append(control.label);
             return control.input;
           });
-          fields.push(inputs);
+          const details=el('details',null,'registration-level-details');
+          const levelGroup=el('div');
+          details.append(el('summary','Details'),levelGroup);
+          const levels=staffingFields(rows[index]).map(def=>{
+            const control=field(def);
+            levelGroup.append(control.label);
+            return [def.key,control.input];
+          });
+          row.append(details);
+          fields.push([...inputs,levels]);
           form.append(row);
         }
-        readStep=()=>rows.splice(0,count,...fields.map(([start,end,staff],index)=>({
-          name:'Ca '+(index+1),startTime:start.value,endTime:end.value,required:Number(staff.value)
+        readStep=()=>rows.splice(0,count,...fields.map(([start,end,staff,levels],index)=>({
+          name:'Ca '+(index+1),startTime:start.value,endTime:end.value,required:Number(staff.value),
+          levelRequirements:Object.fromEntries(levels.map(([id,input])=>[id,input.value===''?null:Number(input.value)]))
         })));
         commit=async()=>{
           const settings=rows.slice(0,count);
@@ -282,6 +336,10 @@
             error.textContent=issue.message;
             invalidField.focus();
             return;
+          }
+          for(const [index,row] of settings.entries()){
+            try{checkStaffing(row.required,row.levelRequirements);}
+            catch(error){throw new Error('Ca '+(index+1)+': '+error.message);}
           }
           await saveScreen(
             ()=>api('/api/periods/registration-defaults','PUT',{version:defaults.version,days,rows:settings}),
@@ -432,7 +490,7 @@
     if(sequence!==renderSequence)return;
     const layout=opening.timetable;
     const snapshot=()=>JSON.stringify([layout.rows,layout.cells.map(c=>[
-      c.date,c.rowIndex,c.startTime.slice(0,5),c.endTime.slice(0,5),c.required
+      c.date,c.rowIndex,c.startTime.slice(0,5),c.endTime.slice(0,5),c.required,c.levelRequirements
     ]).sort()]);
     const saved=snapshot();
     const sync=()=>setScreenDirty(saved!==snapshot());
@@ -448,8 +506,11 @@
       if(date<period.startDate||date>period.endDate||unavailableDates.has(date))return null;
       const box=el('div',null,'registration-cell-actions');
       const description=cell?timeLabel(cell)+' · '+cell.required+' người':'Thêm ca';
-      const configure=button(description,()=>edit(name+' · '+date,shiftTimeFields,cell||{},values=>{
-        const updated={...values,date,rowIndex};
+      const configure=button(description,()=>edit(name+' · '+date,[...shiftTimeFields,...staffingFields(cell)],cell||{},values=>{
+        const {lvl1,lvl2,lvl3,lvl4,...times}=values;
+        const levelRequirements={lvl1,lvl2,lvl3,lvl4};
+        checkStaffing(times.required,levelRequirements);
+        const updated={...times,date,rowIndex,levelRequirements};
         if(cell)layout.cells[layout.cells.indexOf(cell)]=updated;
         else layout.cells.push(updated);
         sync();
@@ -907,13 +968,13 @@
       return api(path,'POST',{...body,override:{reason:body.reason,previewToken:preview.previewToken,confirm:true}});}
   }
   async function requestsScreen(){const root=panel();const rows=await api('/api/requests?scope='+(admin()?'all':'mine'));
-    if(!admin())root.append(button('Tạo yêu cầu đổi / thay ca',async()=>{const mine=await api(url('/api/my/schedule',{from:day(),to:new Date(Date.now()+90*86400000).toISOString().slice(0,10)}));
-      edit('Chọn ca cần đổi',[{key:'assignmentId',label:'Ca của tôi',options:mine.shifts.map(s=>[s.assignmentId,s.name+' · '+s.date]),required:true}],{},async selected=>{const candidates=await api(url('/api/requests/cover-candidates',{assignmentId:selected.assignmentId}));
-        setTimeout(()=>edit('Gửi yêu cầu',[{key:'targetUserId',label:'Đồng nghiệp',options:candidates.map(c=>[c.userId,c.fullName||c.userName||c.userId]),required:true},{key:'type',label:'Hình thức',required:true,options:[['cover','Nhờ làm thay'],['swap','Đổi chéo ca']]},{key:'reason',label:'Lý do',required:true}],{},async v=>{if(v.type==='swap'){const options=await api(url('/api/requests/swap-options',{targetUserId:v.targetUserId}));setTimeout(()=>edit('Chọn ca đổi lại',[{key:'targetAssignmentId',label:'Ca của đồng nghiệp',options:options.map(s=>[s.assignmentId,s.shiftName+' · '+s.shiftDate]),required:true}],{},choice=>api('/api/requests','POST',{...v,...choice,sourceAssignmentId:selected.assignmentId})),0);}else await api('/api/requests','POST',{...v,sourceAssignmentId:selected.assignmentId});}),0);
+    if(!admin())root.append(button('Tạo yêu cầu chuyển ca',async()=>{const mine=await api(url('/api/my/schedule',{from:day(),to:new Date(Date.now()+90*86400000).toISOString().slice(0,10)}));
+      edit('Chọn ca cần chuyển',[{key:'assignmentId',label:'Ca của tôi',options:mine.shifts.map(s=>[s.assignmentId,s.name+' · '+s.date]),required:true}],{},async selected=>{const candidates=await api(url('/api/requests/cover-candidates',{assignmentId:selected.assignmentId})),eligible=candidates.filter(c=>c.eligible);
+        setTimeout(()=>edit('Gửi yêu cầu chuyển ca',[{key:'targetUserId',label:'Người nhận ca',options:eligible.map(c=>[c.userId,c.fullName||c.userName||c.userId]),required:true,help:eligible.length?'Chỉ hiển thị nhân viên đủ điều kiện nhận ca.':'Hiện không có nhân viên đủ điều kiện nhận ca này.'},{key:'reason',label:'Lý do',required:true}],{},v=>api('/api/requests','POST',{...v,type:'cover',sourceAssignmentId:selected.assignmentId})),0);
       },'Tiếp tục');},false));
     const decide=(r,action,needNote=false)=>edit(({approve:'Duyệt',reject:'Từ chối',accept:'Đồng ý',decline:'Từ chối',cancel:'Hủy'})[action]+' yêu cầu',[{key:'note',label:'Ghi chú / lý do',required:needNote}],{},v=>api('/api/requests/'+r.id+'/'+action,'POST',{...v,expectedVersion:r.version}));
     table(root,rows,[['Người gửi','requesterName'],['Người nhận','targetUserName'],['Ca',r=>r.sourceShift?.name||r.sourceShift?.shiftName],['Trạng thái','status'],['Lý do','reason']],r=>[
-      admin()&&r.status==='pending_approval'&&button('Duyệt',()=>decide(r,'approve')),admin()&&['pending_peer','pending_approval'].includes(r.status)&&button('Từ chối',()=>decide(r,'reject',true)),
+      admin()&&r.status==='pending_approval'&&button('Từ chối yêu cầu cũ',()=>decide(r,'reject',true)),
       r.targetUserId===state.me.id&&r.status==='pending_peer'&&button('Đồng ý',()=>decide(r,'accept')),r.targetUserId===state.me.id&&r.status==='pending_peer'&&button('Từ chối',()=>decide(r,'decline')),
       r.requesterId===state.me.id&&['pending_peer','pending_approval'].includes(r.status)&&button('Hủy',()=>decide(r,'cancel'))]);
   }
@@ -1129,12 +1190,24 @@
   async function directoryScreen(){const root=panel();const types=[['locations','Chi nhánh / địa điểm'],['departments','Bộ phận'],['work_groups','Nhóm'],['employee_types','Loại nhân viên'],['positions','Chức vụ'],['skills','Kỹ năng'],['certificates','Chứng chỉ']];
     const data=Object.fromEntries(await Promise.all(types.map(async([type])=>[type,await api('/api/schedule/catalog/'+type)])));const levels=await api('/api/levels');
     function employeeForm(person){edit(person?'Sửa nhân viên':'Thêm nhân viên',[
-      {key:'employeeCode',label:'Mã nhân viên',required:true},{key:'username',label:'Tài khoản đăng nhập do Admin cấp',required:true,help:'Có thể dùng email làm tên đăng nhập. Không trùng tài khoản đã cấp.'},...(!person?[{key:'password',label:'Mật khẩu ban đầu do Admin cấp',type:'password',minLength:8,required:true,help:'Ít nhất 8 ký tự. Nhân viên có thể tự đổi sau khi đăng nhập.'}]:[]),{key:'fullName',label:'Họ tên',required:true},
+      {key:'employeeCode',label:'Mã nhân viên',required:true},{key:'username',label:'Tài khoản đăng nhập do Admin cấp',required:true,help:'Có thể dùng email làm tên đăng nhập. Không trùng tài khoản đã cấp.'},...(!person?[{key:'password',label:'Mật khẩu ban đầu do Admin cấp',type:'password',revealPassword:true,minLength:8,required:true,help:'Ít nhất 8 ký tự. Nhân viên có thể tự đổi sau khi đăng nhập.'}]:[]),{key:'fullName',label:'Họ tên',required:true},
       {key:'levelId',label:'Level',options:levels.map(l=>[l.id,l.name])},{key:'status',label:'Trạng thái',options:[['active','Đang làm việc'],['inactive','Ngừng hoạt động']],value:'active'},
       {key:'phone',label:'Điện thoại',type:'tel'},{key:'email',label:'Email',type:'email'},{key:'joinDate',label:'Ngày vào làm',type:'date'},{key:'note',label:'Ghi chú',type:'textarea'},
       {key:'managerId',label:'Quản lý trực tiếp',options:[[state.me.id,(state.me.full_name||state.me.fullName||'Quản trị viên')+' · Admin'],...employees()].filter(([id])=>id!==person?.id)},
-      ...[['branchId','Chi nhánh','locations'],['departmentId','Bộ phận','departments'],['groupId','Nhóm','work_groups'],['employeeTypeId','Loại nhân viên','employee_types']].map(([key,label,type])=>({key,label,options:data[type].map(x=>[x.id,x.name])}))
-    ],person||{},v=>api('/api/workspace/employees'+(person?'/'+person.id:''),person?'PUT':'POST',{...v,...(person?{version:person.version}:{})}));}
+      ...[['branchId','Chi nhánh','locations'],['employeeTypeId','Loại nhân viên','employee_types'],['departmentId','Bộ phận','departments']].map(([key,label,type])=>({key,label,options:data[type].map(x=>[x.id,x.name])}))
+    ],person||{},v=>api('/api/workspace/employees'+(person?'/'+person.id:''),person?'PUT':'POST',{...v,...(person?{version:person.version,groupId:person.groupId}:{})}));
+      const {employeeTypeId,departmentId}=$('editor-form').elements;
+      const operations=data.departments.find(item=>item.name==='Vận hành');
+      let fullTimeDepartment=person?.departmentId||'';
+      const updateDepartment=()=>{
+        if(!departmentId.disabled)fullTimeDepartment=departmentId.value;
+        const type=data.employee_types.find(item=>item.id===employeeTypeId.value)?.name;
+        departmentId.disabled=type!=='Toàn thời gian';
+        departmentId.value=type==='Bán thời gian'?(operations?.id||''):fullTimeDepartment;
+      };
+      employeeTypeId.addEventListener('change',updateDepartment);
+      updateDepartment();
+    }
     const filters=el('div',null,'toolbar'),search=field({key:'q',label:'Tìm tên / mã nhân viên'},{q:state.employeeQuery||''}),status=field({key:'status',label:'Trạng thái',options:[['active','Đang hoạt động'],['inactive','Đã khóa / lưu trữ']]},{status:state.employeeStatus||''});filters.append(search.label,status.label,button('Tìm kiếm',async()=>{state.employeeQuery=search.input.value;state.employeeStatus=status.input.value;state.employeePage=0;await render();}));root.append(filters);
     const results=await api(url('/api/workspace/employees/page',{q:state.employeeQuery,status:state.employeeStatus,page:state.employeePage||0,size:20}));
     root.append(button('Thêm nhân viên',()=>employeeForm(),false));table(root,results.items,[['Mã','employeeCode'],['Họ tên','fullName'],['Tài khoản','username'],['Trạng thái',p=>p.archivedAt?'Đã lưu trữ':text(p.status)]],p=>[
@@ -1147,8 +1220,116 @@
     const catalogs=panel('Danh mục');const chooser=field({key:'type',label:'Danh mục',options:types},{type:state.catalogType||'locations'});catalogs.append(chooser.label);chooser.input.onchange=async()=>{state.catalogType=chooser.input.value;await render();};const type=chooser.input.value;
     catalogs.append(button('Thêm vào danh mục',()=>edit('Thêm '+types.find(x=>x[0]===type)[1],[{key:'name',label:'Tên',required:true}],{},v=>api('/api/schedule/catalog/'+type,'POST',v))));table(catalogs,data[type],[['Tên','name']],r=>[button('Xóa',async()=>{if(confirm('Xóa mục chưa được sử dụng này?')){await api('/api/schedule/catalog/'+type+'/'+r.id,'DELETE');await render();}})]);
   }
-  async function auditScreen(){const root=panel('Lịch sử thao tác');const page=await api(url('/api/audit',{page:state.auditPage||0,size:20}));table(root,page.items,[['Thời điểm',r=>utcLabel(r.occurredAt)],['Người thực hiện','actorName'],['Thao tác','title'],['Đối tượng','detail'],['Trước','beforeJson'],['Sau','afterJson'],['Lý do','reason']]);if(page.page>0)root.append(button('Trang trước',async()=>{state.auditPage--;await render();}));if((page.page+1)*page.size<page.total)root.append(button('Trang sau',async()=>{state.auditPage=(state.auditPage||0)+1;await render();}));}
-  const routes={periods:['Kỳ làm việc',periodsScreen],availability:['Đăng ký thời gian',availabilityScreen],shifts:['Ca làm',shiftsScreen],calendar:['Lịch làm việc',calendarScreen],requests:['Đổi / thay ca',requestsScreen],leave:['Nghỉ phép',leaveScreen],notifications:['Thông báo',notificationsScreen],attendance:['Chấm công',attendanceScreen],statistics:['Thống kê',workStatisticsScreen],reports:['Báo cáo',reportsScreen],profile:['Hồ sơ của tôi',profileScreen],directory:['Nhân viên & danh mục',directoryScreen],audit:['Nhật ký hệ thống',auditScreen]};
+  const auditFields={fullName:'Họ tên',name:'Tên',employeeCode:'Mã nhân viên',username:'Tài khoản',status:'Trạng thái',statusLabel:'Trạng thái hiển thị',phone:'Số điện thoại',email:'Email',address:'Địa chỉ',birthDate:'Ngày sinh',joinDate:'Ngày vào làm',startDate:'Ngày bắt đầu',endDate:'Ngày kết thúc',date:'Ngày',startTime:'Giờ bắt đầu',endTime:'Giờ kết thúc',openAt:'Mở đăng ký',deadline:'Hạn đăng ký',timezone:'Múi giờ',autoLock:'Tự khóa khi hết hạn',allowReopenByAdmin:'Cho phép mở lại',requiredDaysOfWeek:'Ngày làm việc',days:'Ngày làm việc',closedDates:'Ngày đóng',exemptDates:'Ngày miễn',applicableUserIds:'Nhân viên áp dụng',totalRequired:'Số người cần',required:'Số người cần',breakMinutes:'Thời gian nghỉ (phút)',shiftIds:'Các ca làm',assignments:'Phân công',shift:'Thông tin ca',rows:'Các buổi',userId:'Nhân viên',shiftId:'Ca làm',periodId:'Kỳ làm việc',planId:'Mã lịch',seriesId:'Mã chuỗi ca',weekStart:'Đầu tuần',groupId:'Nhóm',departmentId:'Bộ phận',branchId:'Chi nhánh',levelId:'Cấp độ',managerId:'Người quản lý',employeeTypeId:'Loại nhân viên',reason:'Lý do',cancelReason:'Lý do hủy',cancelledAt:'Thời điểm hủy',cancelledBy:'Người hủy',note:'Ghi chú',cycle:'Chu kỳ',type:'Loại',credential:'Mật khẩu',registrationState:'Trạng thái đăng ký',registrationOpen:'Đang mở đăng ký',manualClose:'Đóng thủ công',emergency:'Ca khẩn cấp',targetRate:'Tỷ lệ mục tiêu (%)',contractMaxHoursPerWeek:'Giờ tối đa mỗi tuần theo hợp đồng'};
+  const auditValues={...labels,weekly:'Hằng tuần',monthly:'Hằng tháng',yearly:'Hằng năm',previous:'Trước khi thay đổi',changed:'Đã thay đổi',none:'Chưa có',user:'Nhân viên',admin:'Quản trị viên'};
+  auditFields.planId='Lịch làm việc';
+  auditFields.seriesId='Chuỗi ca';
+  const auditIgnored=new Set(['version','createdAt','updatedAt','archivedAt','id','password','passwordHash','password_hash','token','tokenVersion']);
+  function auditReference(value,references){
+    return String(value).replace(/\b(?:usr|shift|plan|period|grp|dept|loc|lvl|pos|cert|skill|etype|series|assignment|reg)_[A-Za-z0-9_-]+\b/g,
+      id=>references[id]||'Thông tin không còn khả dụng');
+  }
+  function auditValue(value,key,references={}){
+    if(value==null||value==='')return 'Chưa có thông tin';
+    if((key==='requiredDaysOfWeek'||key==='days')&&Array.isArray(value)){
+      const days=['Chủ nhật','Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy'];
+      return value.map(n=>days[n]??String(n)).join(', ')||'Chưa chọn ngày';
+    }
+    if(typeof value==='boolean')return value?'Có':'Không';
+    if(typeof value==='string'){
+      if(key==='userId'||key==='managerId')return references[value]||state.employees.find(person=>person.id===value)?.fullName||'Không tìm thấy nhân viên';
+      if(key==='periodId')return references[value]||state.periods.find(period=>period.id===value)?.name||'Không tìm thấy kỳ làm việc';
+      if(key&&/Id$/.test(key))return references[value]||'Thông tin không còn khả dụng';
+      if(/^\d{4}-\d{2}-\d{2}$/.test(value)){
+        const date=new Date(value+'T00:00:00Z');
+        return Number.isNaN(date.getTime())?value:weekDateFormat.format(date);
+      }
+      return auditValues[value]||auditReference(value,references);
+    }
+    return String(value);
+  }
+  function auditSnapshot(raw){
+    if(raw==null||raw==='')return null;
+    if(typeof raw!=='string')return raw;
+    try{return JSON.parse(raw);}catch{return undefined;}
+  }
+  function auditLines(container,value,references={},key=''){
+    if(value===undefined){container.append(el('p','Thông tin chi tiết của bản ghi này không đọc được.','muted'));return;}
+    if(value==null){container.append(el('p','Không có thông tin được lưu.','muted'));return;}
+    if(Array.isArray(value)){
+      if(!value.length){container.append(el('p','Không có mục nào.','muted'));return;}
+      const list=el('ul',null,'audit-items');
+      for(const entry of value){const item=el('li');if(entry&&typeof entry==='object')auditLines(item,entry,references);else item.textContent=auditValue(entry,key==='shiftIds'?'shiftId':key,references);list.append(item);}
+      container.append(list);return;
+    }
+    if(typeof value!=='object'){container.append(el('p',auditValue(value,key,references)));return;}
+    const entries=Object.entries(value).filter(([key])=>!auditIgnored.has(key));
+    if(!entries.length){container.append(el('p','Không có thông tin chi tiết được lưu.','muted'));return;}
+    const list=el('dl',null,'audit-details');
+    for(const [key,item] of entries){
+      const row=el('div'),term=el('dt',auditFields[key]||key.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ')),description=el('dd');
+      row.append(term,description);
+      if(Array.isArray(item)&&key==='applicableUserIds'){
+        description.textContent=item.length?item.map(id=>auditValue(id,'userId',references)).join(', '):'Không có nhân viên';
+      }else if(item&&typeof item==='object'&&!(['requiredDaysOfWeek','days'].includes(key)&&Array.isArray(item)))auditLines(description,item,references,key);
+      else description.textContent=auditValue(item,key,references);
+      list.append(row);
+    }
+    container.append(list);
+  }
+  async function auditScreen(){
+    const root=panel('Lịch sử thao tác'),page=await api(url('/api/audit',{page:state.auditPage||0,size:20})),list=el('div',null,'audit-list');
+    if(admin()&&page.total>0){
+      const toolbar=el('div',null,'toolbar');
+      const refreshAfterDelete=async result=>{
+        state.auditPage=0;
+        await render();
+        notice(result.deleted?'Đã xóa '+result.deleted+' bản ghi nhật ký.':'Không có bản ghi trong khoảng thời gian đã chọn.');
+      };
+      let rangeResult;
+      const byTime=button('Xóa theo thời gian',()=>edit('Xóa nhật ký theo thời gian',[
+        {key:'from',label:'Từ thời điểm',type:'datetime-local',required:true,max:'9998-12-31T23:59'},
+        {key:'to',label:'Đến thời điểm',type:'datetime-local',required:true,max:'9998-12-31T23:59',
+          help:'Theo giờ Việt Nam, tính cả phút kết thúc.'}
+      ],{},async ({from,to})=>{
+        if(to<from)throw new Error('Thời điểm kết thúc phải bằng hoặc sau thời điểm bắt đầu.');
+        if(!confirm('Xóa vĩnh viễn các bản ghi trong khoảng thời gian đã chọn?'))throw new Error('Đã hủy, chưa xóa bản ghi nào.');
+        rangeResult=await api(url('/api/audit/range',{from,to}),'DELETE');
+      },'Xóa bản ghi',()=>refreshAfterDelete(rangeResult)));
+      const all=button('Xóa tất cả',async()=>{
+        if(!confirm('Xóa vĩnh viễn toàn bộ nhật ký hệ thống?'))return;
+        await refreshAfterDelete(await api('/api/audit/all','DELETE'));
+      });
+      all.classList.add('danger');
+      toolbar.append(byTime,all);
+      root.append(toolbar);
+    }
+    root.append(list);
+    if(!page.items.length)list.append(el('p','Chưa có hoạt động nào được ghi nhận.','empty'));
+    for(const record of page.items){
+      const card=el('article',null,'audit-entry'),header=el('div',null,'audit-entry-header');
+      header.append(el('h3',record.title||'Hoạt động hệ thống'),el('time',utcLabel(record.occurredAt),'muted'));
+      card.append(header,el('p','Thực hiện bởi '+(record.actorName||'Hệ thống'),'audit-actor'));
+      if(record.detail)card.append(el('p',auditReference(record.detail,page.references||{}),'audit-subject'));
+      if(record.reason)card.append(el('p','Lý do: '+auditReference(record.reason,page.references||{})));
+      const before=auditSnapshot(record.beforeJson),after=auditSnapshot(record.afterJson);
+      if(before!==null||after!==null){
+        const details=el('details',null,'audit-expand'),columns=el('div',null,'audit-snapshots');
+        for(const [title,value] of [['Trước khi thay đổi',before],['Sau khi thay đổi',after]]){
+          if(value===null)continue;
+          const section=el('section');section.append(el('h4',title));auditLines(section,value,page.references||{});columns.append(section);
+        }
+        details.append(el('summary','Xem chi tiết'),columns);card.append(details);
+      }
+      list.append(card);
+    }
+    const bar=el('div',null,'toolbar audit-pagination');
+    bar.append(el('span','Trang '+(page.page+1)+' / '+Math.max(1,Math.ceil(page.total/page.size))+' · '+page.total+' hoạt động','muted'));
+    if(page.page>0)bar.append(button('Trang trước',async()=>{state.auditPage--;await render();}));
+    if((page.page+1)*page.size<page.total)bar.append(button('Trang sau',async()=>{state.auditPage=(state.auditPage||0)+1;await render();}));
+    root.append(bar);
+  }
+  const routes={periods:['Kỳ làm việc',periodsScreen],availability:['Đăng ký thời gian',availabilityScreen],shifts:['Ca làm',shiftsScreen],calendar:['Lịch làm việc',calendarScreen],requests:['Yêu cầu chuyển ca',requestsScreen],leave:['Nghỉ phép',leaveScreen],notifications:['Thông báo',notificationsScreen],attendance:['Chấm công',attendanceScreen],statistics:['Thống kê',workStatisticsScreen],reports:['Báo cáo',reportsScreen],profile:['Hồ sơ của tôi',profileScreen],directory:['Nhân viên & danh mục',directoryScreen],audit:['Nhật ký hệ thống',auditScreen]};
   function initials(name){
     const words=(name||'').trim().split(/\s+/);
     return [words[0][0],words.length>1?words.at(-1)[0]:''].join('').toLocaleUpperCase('vi');
@@ -1263,10 +1444,13 @@
   const loginForm=$('login-form');
   const loginPassword=$('login-password');
   const passwordToggle=$('password-toggle');
+  function setPasswordVisibility(input,toggle,visible) {
+    input.type=visible?'text':'password';
+    toggle.setAttribute('aria-label',visible?'Ẩn mật khẩu':'Hiện mật khẩu');
+    toggle.toggleAttribute('data-revealed',visible);
+  }
   function showLoginPassword(visible) {
-    loginPassword.type=visible?'text':'password';
-    passwordToggle.setAttribute('aria-label',visible?'Ẩn mật khẩu':'Hiện mật khẩu');
-    passwordToggle.toggleAttribute('data-revealed',visible);
+    setPasswordVisibility(loginPassword,passwordToggle,visible);
   }
   passwordToggle.onclick=()=>showLoginPassword(loginPassword.type==='password');
   loginForm.addEventListener('reset',()=>showLoginPassword(false));

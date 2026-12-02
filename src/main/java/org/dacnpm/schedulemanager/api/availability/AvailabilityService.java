@@ -136,6 +136,30 @@ public class AvailabilityService {
         return myView(me, period);
     }
 
+    @Transactional
+    public void registerFullTimeDefaults(CurrentUser actor, String periodId) {
+        actor.requireAdmin();
+        var candidates = repository.fullTimeEmployeesWithoutRegistration(periodId);
+        if (candidates.isEmpty()) return;
+        var cells = timetables.find(periodId).orElseThrow().cells();
+        if (cells.isEmpty()) return;
+        var choices = cells.stream().map(Cell::shiftId).toList();
+        var entries = entriesForChoices(cells, choices);
+        var submittedAt = BusinessTime.nowUtc(clock);
+        var applicable = periods.findApplicableEmployees(periodId).stream()
+                .map(PeriodRepository.Employee::id).collect(Collectors.toSet());
+        for (String userId : candidates) {
+            if (!applicable.contains(userId)) continue;
+            String registrationId = Ids.next("avail");
+            repository.insert(registrationId, userId, periodId, "submitted", submittedAt);
+            repository.replaceEntries(registrationId, entries);
+            timetables.replaceChoices(registrationId, choices);
+            audit.record("availability.submitted", "Đăng ký mặc định cho nhân viên Toàn thời gian",
+                    periodId, actor.id(), null,
+                    Map.of("userId", userId, "periodId", periodId, "days", entries.size(), "status", "submitted"), null);
+        }
+    }
+
     private static List<String> selectedIds(SaveRequest request, List<Cell> cells) {
         if (request == null || request.shiftIds() == null || request.entries() != null) {
             throw ApiException.badRequest("SHIFT_CHOICES_REQUIRED", "Hãy chọn ca trực tiếp trên thời khóa biểu.");

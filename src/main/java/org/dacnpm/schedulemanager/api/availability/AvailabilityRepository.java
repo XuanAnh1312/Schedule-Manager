@@ -38,6 +38,16 @@ public class AvailabilityRepository {
         this.jdbc = jdbc;
     }
 
+    public List<String> fullTimeEmployeesWithoutRegistration(String periodId) {
+        return jdbc.queryForList("""
+                SELECT u.id FROM users u
+                JOIN employee_types t ON t.id = u.employee_type_id
+                WHERE u.role = 'user' AND u.status = 'active' AND t.name = N'Toàn thời gian'
+                  AND NOT EXISTS (SELECT 1 FROM availability_registrations r
+                                  WHERE r.period_id = ? AND r.user_id = u.id)
+                """, String.class, periodId);
+    }
+
     public Optional<RegistrationRow> find(String userId, String periodId) {
         return jdbc.query("""
                 SELECT id, user_id, period_id, status, submitted_at, updated_at

@@ -96,7 +96,13 @@ public class ScheduleEngine {
 
         String label() {
             return switch (type) {
-                case LEVEL -> "theo Level " + levelId;
+                case LEVEL -> switch (levelId) {
+                    case "lvl1" -> "Level 1";
+                    case "lvl2" -> "Level 2";
+                    case "lvl3" -> "Level 3";
+                    case "lvl4" -> "Manager";
+                    default -> "theo Level " + levelId;
+                };
                 case MANDATORY -> "bắt buộc " + userId;
                 case PREFERRED -> "ưu tiên " + userId;
                 default -> "tự do";
@@ -256,8 +262,12 @@ public class ScheduleEngine {
             }
             List<Map.Entry<String, Integer>> levels = new ArrayList<>(shift.levelRequirements().entrySet());
             Map<String, Integer> levelOrder = ctx.rules().levelOrder();
-            levels.sort(Comparator.comparing((Map.Entry<String, Integer> e) -> -levelOrder.getOrDefault(e.getKey(), 0))
+            levels.sort(Comparator.comparing((Map.Entry<String, Integer> e) -> -levelRank(e.getKey(), levelOrder))
                     .thenComparing(Map.Entry::getKey));
+            remaining.sort(Comparator.comparingInt(id -> {
+                Employee employee = ctx.employee(id);
+                return employee == null ? 0 : levelRank(employee.levelId(), levelOrder);
+            }));
             for (Map.Entry<String, Integer> requirement : levels) {
                 int count = requirement.getValue();
                 for (Iterator<String> it = remaining.iterator(); it.hasNext() && count > 0; ) {
@@ -282,6 +292,11 @@ public class ScheduleEngine {
                 slots.add(Slot.flex());
             }
             return slots.size() > need ? new ArrayList<>(slots.subList(0, need)) : slots;
+        }
+
+        private int levelRank(String id, Map<String, Integer> order) {
+            int rank = org.dacnpm.schedulemanager.schedule.model.ScheduleRules.standardLevelRank(id);
+            return rank >= 0 ? rank : id == null ? 0 : order.getOrDefault(id, 0);
         }
 
         /** Ứng viên qua mọi ràng buộc cứng, xếp theo điểm mềm giảm dần. */

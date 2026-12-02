@@ -122,7 +122,8 @@ public class WorkspaceDirectory {
             throw ApiException.conflict("EMPLOYEE_CONFLICT", "Mã/tài khoản đã tồn tại hoặc danh mục không hợp lệ.");
         }
         validateManager(id,in.managerId());
-        jdbc.update("UPDATE users SET department_id=?,manager_id=? WHERE id=?",in.departmentId(),in.managerId(),id);
+        jdbc.update("UPDATE users SET department_id=?,manager_id=? WHERE id=?",
+                employeeDepartment(in, null),in.managerId(),id);
         audit.record("employee_create", "Tạo nhân viên", id, actor.id(), null,
                 employee(id), null);
         return Map.of("id", id);
@@ -153,13 +154,25 @@ public class WorkspaceDirectory {
                     in.branchId(), in.employeeTypeId(), in.groupId(),
                     in.phone(), in.email(),
                     in.joinDate() != null ? java.sql.Date.valueOf(in.joinDate()) : null,
-                    in.note(), in.departmentId(),in.managerId(),id);
+                    in.note(), employeeDepartment(in, (String) before.get("departmentId")),in.managerId(),id);
         } catch (DataIntegrityViolationException e) {
             throw ApiException.conflict("EMPLOYEE_CONFLICT", "Mã/tài khoản đã tồn tại hoặc danh mục không hợp lệ.");
         }
         audit.record("employee_update", "Cập nhật nhân viên", id, actor.id(),
                 before, employee(id), null);
         return Map.of("id", id);
+    }
+
+    private String employeeDepartment(EmployeeInput in, String previous) {
+        var type = jdbc.queryForList("SELECT name FROM dbo.employee_types WHERE id=?", String.class,
+                in.employeeTypeId()).stream().findFirst().orElse("");
+        if ("Toàn thời gian".equals(type)) return in.departmentId();
+        if ("Bán thời gian".equals(type)) {
+            return jdbc.queryForList("SELECT id FROM dbo.departments WHERE name=N'Vận hành'", String.class)
+                    .stream().findFirst().orElseThrow(() -> ApiException.conflict(
+                            "OPERATIONS_DEPARTMENT_MISSING", "Cần có bộ phận Vận hành để lưu nhân viên bán thời gian."));
+        }
+        return previous;
     }
 
     private static void validate(EmployeeInput in) {

@@ -8,8 +8,10 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.dacnpm.schedulemanager.api.availability.AvailabilityService;
 import org.dacnpm.schedulemanager.common.ApiException;
 import org.dacnpm.schedulemanager.common.AuditTrail;
 import org.dacnpm.schedulemanager.common.CurrentUser;
@@ -31,14 +33,16 @@ public class RegistrationTimetableController {
     private final PeriodService periodService;
     private final ShiftService shiftService;
     private final AuditTrail audit;
+    private final AvailabilityService availability;
 
     public RegistrationTimetableController(RegistrationTimetableRepository timetable, PeriodRepository periods,
-            PeriodService periodService, ShiftService shiftService, AuditTrail audit) {
+            PeriodService periodService, ShiftService shiftService, AuditTrail audit, AvailabilityService availability) {
         this.timetable = timetable;
         this.periods = periods;
         this.periodService = periodService;
         this.shiftService = shiftService;
         this.audit = audit;
+        this.availability = availability;
     }
 
     @GetMapping("/registration-defaults")
@@ -62,7 +66,8 @@ public class RegistrationTimetableController {
         for (int i = 0; i < names.size(); i++) {
             DefaultRow row = input.rows().get(i);
             requireShift(row.startTime(), row.endTime(), row.required());
-            rows.add(new DefaultRow(names.get(i), row.startTime(), row.endTime(), row.required()));
+            rows.add(new DefaultRow(names.get(i), row.startTime(), row.endTime(), row.required(),
+                    validateLevels(row.levelRequirements(), row.required())));
         }
         validateDefaultHours(rows, input.days());
         Defaults previous = timetable.defaults();
@@ -87,7 +92,8 @@ public class RegistrationTimetableController {
                 .forEach(date -> {
                     for (int i = 0; i < defaults.rows().size(); i++) {
                         DefaultRow row = defaults.rows().get(i);
-                        cells.add(new Cell(null, i, date, row.startTime(), row.endTime(), row.required()));
+                        cells.add(new Cell(null, i, date, row.startTime(), row.endTime(), row.required(),
+                                row.levelRequirements() == null ? defaultLevels(row.required()) : row.levelRequirements()));
                     }
                 });
         return new Opening(period.version(), new Layout(defaults.rows().stream().map(DefaultRow::name).toList(), cells));
@@ -118,6 +124,7 @@ public class RegistrationTimetableController {
                 throw invalid("Ca phải nằm trong kỳ, thuộc ngày nhận đăng ký và không trùng ô.");
             }
             requireShift(cell.startTime(), cell.endTime(), cell.required());
+            validateLevels(cell.levelRequirements(), cell.required());
             days.add(weekday(cell.date()));
         }
         validateCellHours(names, cells);
@@ -129,10 +136,13 @@ public class RegistrationTimetableController {
         var opened = periodService.open(actor, id, new PeriodActionRequest(updated.version(), null, null, null));
         timetable.create(id, names);
         for (Cell cell : cells) {
+            var levels = validateLevels(cell.levelRequirements(), cell.required());
             var request = new ShiftRequest(names.get(cell.rowIndex()), cell.date(), cell.startTime(), cell.endTime(),
-                    0, null, "combined", cell.required(), null, null, null, null, null, null, null, null, null, id);
+                    0, null, "level", cell.required(), null, null, null,
+                    levels, null, null, null, null, null, id);
             timetable.link(id, cell, shiftService.createRegistrationCandidate(request));
         }
+        availability.registerFullTimeDefaults(actor, id);
         return opened;
     }
 
@@ -164,6 +174,23 @@ public class RegistrationTimetableController {
 
     private static int weekday(LocalDate date) {
         return date.getDayOfWeek().getValue() % 7;
+    }
+
+    private static Map<String, Integer> defaultLevels(int required) {
+        return required == 1 ? Map.of("lvl4", 1) : Map.of("lvl4", 1, "lvl1", required - 1);
+    }
+
+    private static Map<String, Integer> validateLevels(Map<String, Integer> levels, int required) {
+        if (levels == null) return defaultLevels(required);
+        if (!Integer.valueOf(1).equals(levels.get("lvl4"))
+                || !Set.of("lvl1", "lvl2", "lvl3", "lvl4").containsAll(levels.keySet())
+                || levels.values().stream().anyMatch(count -> count == null || count < 0)
+                || levels.values().stream().mapToLong(Integer::longValue).sum() != required) {
+            throw invalid("Mỗi ca cần đúng 1 Manager và tổng số lượng theo Level phải bằng Số người cần.");
+        }
+        var positive = new java.util.LinkedHashMap<String, Integer>();
+        levels.forEach((id, count) -> { if (count > 0) positive.put(id, count); });
+        return Map.copyOf(positive);
     }
 
     private static void requireShift(LocalTime start, LocalTime end, Integer required) {

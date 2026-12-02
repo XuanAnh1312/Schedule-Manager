@@ -206,19 +206,22 @@ class ShiftRequestServiceTest {
     }
 
     @Test
-    void peerAccept_movesToPendingApproval_andNotifiesAdmins() {
+    void peerAccept_transfersImmediately_andNotifiesBothEmployeesAndAdmins() {
         when(repository.findById("req1"))
                 .thenReturn(Optional.of(view("pending_peer", "cover", 0)))
-                .thenReturn(Optional.of(view("pending_approval", "cover", 1)));
-        when(repository.peerRespond("req1", 0, "pending_approval", null)).thenReturn(1);
+                .thenReturn(Optional.of(view("approved", "cover", 1)));
+        when(repository.decide(eq("req1"), eq(0), eq(List.of("pending_peer")), eq("approved"),
+                eq("nv002"), eq((String) null), eq("nv002"))).thenReturn(1);
 
         ShiftRequestView result = service.peerRespond(BICH, "req1", true, 0, null);
 
-        assertEquals("pending_approval", result.status());
+        assertEquals("approved", result.status());
         ArgumentCaptor<DomainEvent> event = ArgumentCaptor.forClass(DomainEvent.class);
         verify(events).publish(event.capture());
         assertTrue(event.getValue().recipients().contains(DomainEvent.ROLE_ADMIN));
-        verify(schedule, never()).reassign(anyString(), anyString(), anyString(), anyString(), anyString());
+        assertTrue(event.getValue().recipients().containsAll(List.of("nv001", "nv002")));
+        assertEquals("[ĐỔI CA THÀNH CÔNG]", event.getValue().title());
+        verify(schedule).reassign(eq("asg_an"), eq("nv001"), eq("nv002"), eq("nv002"), anyString());
     }
 
     /* ── Duyệt ───────────────────────────────────────────────────────── */

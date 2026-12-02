@@ -157,36 +157,58 @@ public class ShiftRequestService {
         }
         checkVersion(current, expectedVersion);
         String cleanNote = optionalText(note);
-        if (accept) {
-            requireScheduleUnchanged(id);
-            List<String> blocking = blockingViolations(current);
-            if (!blocking.isEmpty()) {
-                throw ApiException.unprocessable("VALIDATION_FAILED",
-                        "Bạn không thể nhận ca này do vi phạm ràng buộc lịch.", blocking);
+
+        if (!accept) {
+            if (repository.peerRespond(id, current.version(), PEER_DECLINED, cleanNote) != 1) {
+                throw ApiException.conflict("STALE_VERSION", "Yêu cầu vừa thay đổi, vui lòng tải lại.");
             }
+            ShiftRequestView declined = load(id);
+            audit.record("shift_request_peer_decline", "Từ chối yêu cầu chuyển ca", describe(declined), me.id(),
+                    snapshot(current), snapshot(declined), cleanNote);
+            publishTransferResult(declined, false, cleanNote == null ? "Người nhận đã từ chối." : cleanNote);
+            return declined;
         }
-        String next = accept ? PENDING_APPROVAL : PEER_DECLINED;
-        if (repository.peerRespond(id, current.version(), next, cleanNote) != 1) {
+
+        requireScheduleUnchanged(id);
+        AssignmentInfo source = requireOwnFutureAssignment(current.sourceAssignmentId(), current.requesterId(), "Ca gốc");
+        List<String> blocking = blockingViolations(TYPE_COVER, current.requesterId(), current.targetUserId(), source, null);
+        if (!blocking.isEmpty()) {
+            String reason = String.join("; ", blocking);
+            if (repository.decide(id, current.version(), List.of(PENDING_PEER), PEER_DECLINED,
+                    me.id(), reason, null) != 1) {
+                throw ApiException.conflict("STALE_VERSION", "Yêu cầu vừa thay đổi, vui lòng tải lại.");
+            }
+            ShiftRequestView failed = load(id);
+            audit.record("shift_request_transfer_failed", "Chuyển ca thất bại", describe(failed), me.id(),
+                    snapshot(current), snapshot(failed), reason);
+            publishTransferResult(failed, false, reason);
+            return failed;
+        }
+
+        if (repository.decide(id, current.version(), List.of(PENDING_PEER), APPROVED,
+                me.id(), cleanNote, current.targetUserId()) != 1) {
             throw ApiException.conflict("STALE_VERSION", "Yêu cầu vừa thay đổi, vui lòng tải lại.");
         }
-        ShiftRequestView updated = load(id);
-        audit.record("shift_request_peer_" + (accept ? "accept" : "decline"),
-                accept ? "Đồng ý đổi/làm thay ca" : "Từ chối đổi/làm thay ca", describe(updated), me.id(),
-                snapshot(current), snapshot(updated), cleanNote);
-        if (accept) {
-            events.publish(event(updated, EventTypes.SHIFT_REQUEST_PEER_ACCEPTED, me.id(),
-                    List.of(DomainEvent.ROLE_ADMIN, updated.requesterId()),
-                    "Yêu cầu " + typeLabel(updated.type()) + " chờ duyệt",
-                    updated.targetUserName() + " đã đồng ý " + typeLabel(updated.type()) + " với "
-                            + updated.requesterName() + " (" + label(updated.sourceShift()) + ").",
-                    "approvals"));
-        } else {
-            events.publish(event(updated, EventTypes.SHIFT_REQUEST_PEER_DECLINED, me.id(),
-                    List.of(updated.requesterId()), "Yêu cầu bị từ chối",
-                    updated.targetUserName() + " đã từ chối " + typeLabel(updated.type()) + " "
-                            + label(updated.sourceShift()) + ".", "my-requests"));
-        }
-        return updated;
+        schedule.reassign(source.assignmentId(), current.requesterId(), current.targetUserId(), me.id(),
+                "Người nhận xác nhận yêu cầu chuyển ca " + id);
+        ShiftRequestView approved = load(id);
+        audit.record("shift_request_transfer_approved", "Chuyển ca thành công", describe(approved), me.id(),
+                Map.of("request", snapshot(current), "responsibleUserId", current.requesterId()),
+                Map.of("request", snapshot(approved), "responsibleUserId", current.targetUserId()), cleanNote);
+        publishTransferResult(approved, true, null);
+        return approved;
+    }
+
+    private void publishTransferResult(ShiftRequestView request, boolean success, String reason) {
+        String title = success ? "[ĐỔI CA THÀNH CÔNG]" : "[ĐỔI CA THẤT BẠI]";
+        String body = "Ca " + label(request.sourceShift()) + " được xác nhận đổi từ "
+                + request.requesterName() + " sang " + request.targetUserName()
+                + (success ? " thành công." : " thất bại. Lý do: " + reason);
+        events.publish(event(request,
+                success ? EventTypes.SHIFT_REQUEST_APPROVED : EventTypes.SHIFT_REQUEST_PEER_DECLINED,
+                request.targetUserId(),
+                List.of(request.requesterId(), request.targetUserId(), DomainEvent.ROLE_ADMIN),
+                title, body, success ? "my-schedule" : "my-requests"));
     }
 
     /* ── Duyệt ───────────────────────────────────────────────────────────── */

@@ -23,6 +23,10 @@
 .registration-time-row label{margin:0}
 .registration-time-row input{font-variant-numeric:tabular-nums;scroll-margin-block:1rem 8rem}
 .registration-time-row input[aria-invalid=true]{border-color:#a73535}
+.registration-level-details{align-self:end}
+.registration-level-details summary{width:fit-content;cursor:pointer;padding:.6rem .75rem;border:1px solid #cbd8cf;border-radius:7px}
+.registration-level-details[open]{grid-column:1/-1}
+.registration-level-details[open]>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.75rem;margin-top:.75rem}
 .registration-save-bar{
   position:sticky;inset-block-end:0;z-index:2;align-items:center;
   margin:1rem 0 0;padding:.65rem 0 max(.65rem,env(safe-area-inset-bottom));
@@ -98,6 +102,23 @@ dialog{overscroll-behavior:contain}
 .profile-details dt{color:#52665a;font-size:.875rem}
 .profile-details dd{margin:.25rem 0 0;font-weight:600}
 .work-breakdown{margin-top:1.5rem}
+.audit-list{display:grid;gap:12px}
+.audit-entry{border:1px solid var(--line,#dedfd8);border-radius:10px;padding:16px;overflow-wrap:anywhere}
+.audit-entry-header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.audit-entry-header h3{margin:0;font-size:1rem}
+.audit-entry p{margin:8px 0;font-size:.9rem}
+.audit-subject{color:var(--subtle,#59655d)}
+.audit-expand{margin-top:12px}
+.audit-expand summary{cursor:pointer;color:var(--pine,#234d3e);font-weight:600;padding:8px 0}
+.audit-snapshots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;padding-top:8px}
+.audit-snapshots section{min-width:0;background:#f6f7f3;border-radius:8px;padding:14px}
+.audit-snapshots h4{margin:0 0 10px;font-size:.9rem}
+.audit-details{margin:0;display:grid;gap:9px}
+.audit-details>div{display:grid;gap:2px}
+.audit-details dt{font-size:.8rem;color:#59655d}
+.audit-details dd{margin:0;font-size:.9rem}
+.audit-items{margin:4px 0;padding-left:20px;display:grid;gap:8px}
+.audit-pagination{margin-top:18px}
 
 :root{
   --paper:#fafaf7;--rail:#f3f3ef;--ink:#202925;--pine:#234d3e;--line:#dedfd8;

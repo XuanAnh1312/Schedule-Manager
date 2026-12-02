@@ -12,6 +12,7 @@ import org.dacnpm.schedulemanager.domain.schedule.AssignmentInfo;
 import org.dacnpm.schedulemanager.domain.schedule.AssignmentMutationService;
 import org.dacnpm.schedulemanager.domain.schedule.AssignmentValidationService;
 import org.dacnpm.schedulemanager.domain.schedule.Violation;
+import org.dacnpm.schedulemanager.schedule.model.ScheduleRules;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -114,11 +115,16 @@ public class ShiftRequestService {
         } else if (in.targetAssignmentId() != null) {
             throw ApiException.badRequest("INVALID_TARGET", "Yêu cầu làm thay không kèm ca của người nhận.");
         }
+        if (TYPE_COVER.equals(type) && repository.confirmedAssignees(source.shiftId()).contains(target.id())) {
+            throw ApiException.conflict("ALREADY_ASSIGNED", "Người nhận đã được phân công trong ca này.");
+        }
 
-        // Kiểm tra sớm để báo ngay cho người gửi; vẫn kiểm tra lại khi duyệt.
-        List<String> blocking = blockingViolations(type, me.id(), target.id(), source, targetAssignment);
-        if (!blocking.isEmpty()) {
-            throw ApiException.unprocessable("VALIDATION_FAILED", "Yêu cầu vi phạm ràng buộc lịch.", blocking);
+        // Hai ca đổi chéo dùng luồng duyệt cũ. Chuyển một ca kiểm tra khi người nhận đồng ý.
+        if (TYPE_SWAP.equals(type)) {
+            List<String> blocking = blockingViolations(type, me.id(), target.id(), source, targetAssignment);
+            if (!blocking.isEmpty()) {
+                throw ApiException.unprocessable("VALIDATION_FAILED", "Yêu cầu vi phạm ràng buộc lịch.", blocking);
+            }
         }
 
         String id = Ids.next("sreq");
@@ -171,7 +177,7 @@ public class ShiftRequestService {
 
         requireScheduleUnchanged(id);
         AssignmentInfo source = requireOwnFutureAssignment(current.sourceAssignmentId(), current.requesterId(), "Ca gốc");
-        List<String> blocking = blockingViolations(TYPE_COVER, current.requesterId(), current.targetUserId(), source, null);
+        List<String> blocking = transferProblems(source, current.requesterId(), current.targetUserId());
         if (!blocking.isEmpty()) {
             String reason = String.join("; ", blocking);
             if (repository.decide(id, current.version(), List.of(PENDING_PEER), PEER_DECLINED,
@@ -189,7 +195,7 @@ public class ShiftRequestService {
                 me.id(), cleanNote, current.targetUserId()) != 1) {
             throw ApiException.conflict("STALE_VERSION", "Yêu cầu vừa thay đổi, vui lòng tải lại.");
         }
-        schedule.reassign(source.assignmentId(), current.requesterId(), current.targetUserId(), me.id(),
+        schedule.reassignAcceptedTransfer(source.assignmentId(), current.requesterId(), current.targetUserId(), me.id(),
                 "Người nhận xác nhận yêu cầu chuyển ca " + id);
         ShiftRequestView approved = load(id);
         audit.record("shift_request_transfer_approved", "Chuyển ca thành công", describe(approved), me.id(),
@@ -355,10 +361,13 @@ public class ShiftRequestService {
     /** Gợi ý đồng nghiệp có thể làm thay một ca của tôi (kèm lý do không đủ điều kiện). */
     public List<Candidate> coverCandidates(CurrentUser me, String assignmentId) {
         AssignmentInfo source = requireOwnFutureAssignment(assignmentId, me.id(), "Ca của bạn", true);
+        String requiredLevel = users.find(me.id()).map(UserDirectory.Employee::levelId).orElse(null);
+        Set<String> assigned = repository.confirmedAssignees(source.shiftId());
         List<Candidate> result = new ArrayList<>();
-        for (UserDirectory.Employee e : users.activeEmployeesForShift(source.shiftId())) {
-            if (e.id().equals(me.id())) continue;
-            List<String> reasons = blockingMessages(validator.validate(e.id(), source.shiftId(), me.id(), Set.of(), null));
+        for (UserDirectory.Employee e : users.activeEmployees()) {
+            if (e.id().equals(me.id()) || assigned.contains(e.id())) continue;
+            List<String> reasons = ScheduleRules.canReceiveTransfer(e.levelId(), requiredLevel)
+                    ? List.of() : List.of("Level của người nhận không đủ để nhận ca này.");
             result.add(new Candidate(e.id(), e.fullName(), reasons.isEmpty(), reasons));
         }
         result.sort((a, b) -> Boolean.compare(b.eligible(), a.eligible()));
@@ -412,6 +421,17 @@ public class ShiftRequestService {
         return a;
     }
 
+    private List<String> transferProblems(AssignmentInfo source, String requesterId, String recipientId) {
+        if (repository.confirmedAssignees(source.shiftId()).contains(recipientId)) {
+            return List.of("Người nhận đã được phân công trong ca này.");
+        }
+        var recipient = users.find(recipientId).filter(UserDirectory.Employee::activeEmployee);
+        if (recipient.isEmpty()) return List.of("Người nhận không còn hoạt động.");
+        String requiredLevel = users.find(requesterId).map(UserDirectory.Employee::levelId).orElse(null);
+        return ScheduleRules.canReceiveTransfer(recipient.get().levelId(), requiredLevel)
+                ? List.of() : List.of("Level của người nhận không đủ để nhận ca này.");
+    }
+
     private List<String> blockingViolations(ShiftRequestView r) {
         AssignmentInfo source = requireOwnFutureAssignment(r.sourceAssignmentId(), r.requesterId(), "Ca gốc");
         AssignmentInfo target = TYPE_SWAP.equals(r.type())
@@ -424,8 +444,10 @@ public class ShiftRequestService {
         List<String> result = new ArrayList<>();
         // Người nhận lấy ca gốc; khi đổi chéo, ca của chính họ sẽ được gỡ nên bỏ qua khi kiểm tra.
         Set<String> targetIgnores = targetAssignment == null ? Set.of() : Set.of(targetAssignment.assignmentId());
+        String requiredLevel = TYPE_COVER.equals(type)
+                ? users.find(requesterId).map(UserDirectory.Employee::levelId).orElse(null) : null;
         for (String m : blockingMessages(validator.validate(targetUserId, source.shiftId(), requesterId,
-                targetIgnores, null))) {
+                targetIgnores, requiredLevel))) {
             result.add("Người nhận: " + m);
         }
         if (TYPE_SWAP.equals(type) && targetAssignment != null) {

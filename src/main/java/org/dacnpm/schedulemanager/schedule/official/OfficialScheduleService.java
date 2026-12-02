@@ -147,6 +147,33 @@ public class OfficialScheduleService {
         lockPeriodOf(shift);
         ValidationResult result = validate(newUserId, current.shiftId(), current.userId(), Set.of(current.id()), null);
         String exceptionId = guard(current.shiftId(), newUserId, result, override, actorId);
+        return writeReassignment(current, shift, expectedUserId, newUserId, actorId, reason, exceptionId, notify);
+    }
+
+    @Transactional
+    public ChangeResult reassignAcceptedTransfer(String assignmentId, String expectedUserId, String newUserId,
+                                                 String actorId, String reason) {
+        OfficialAssignment current = confirmed(assignmentId);
+        requireHolder(current, expectedUserId);
+        ShiftDetail shift = activeShift(current.shiftId());
+        lockPeriodOf(shift);
+        if (official.confirmedByShifts(List.of(current.shiftId())).stream().anyMatch(a -> a.userId().equals(newUserId))) {
+            throw new IllegalArgumentException("Người nhận đã được phân công trong ca này.");
+        }
+        var recipient = official.transferEmployee(newUserId).filter(OfficialScheduleRepository.TransferEmployee::active)
+                .orElseThrow(() -> new IllegalArgumentException("Người nhận không còn hoạt động."));
+        String required = official.transferEmployee(expectedUserId)
+                .map(OfficialScheduleRepository.TransferEmployee::levelId).orElse(null);
+        boolean eligible = required == null && !shift.shift().levelRequirements().isEmpty()
+                ? shift.shift().levelRequirements().keySet().stream().anyMatch(level ->
+                    org.dacnpm.schedulemanager.schedule.model.ScheduleRules.canReceiveTransfer(recipient.levelId(), level))
+                : org.dacnpm.schedulemanager.schedule.model.ScheduleRules.canReceiveTransfer(recipient.levelId(), required);
+        if (!eligible) throw new IllegalArgumentException("Level của người nhận không đủ để nhận ca này.");
+        return writeReassignment(current, shift, expectedUserId, newUserId, actorId, reason, null, false);
+    }
+
+    private ChangeResult writeReassignment(OfficialAssignment current, ShiftDetail shift, String expectedUserId,
+            String newUserId, String actorId, String reason, String exceptionId, boolean notify) {
         if (!official.cancel(current.id(), expectedUserId, current.version(), "Thay bằng " + newUserId)) {
             throw conflict();
         }

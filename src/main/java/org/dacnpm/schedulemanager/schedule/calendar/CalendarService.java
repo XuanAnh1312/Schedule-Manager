@@ -132,8 +132,10 @@ public class CalendarService {
         }
 
         Set<String> groupMembers = q.groupId()==null || q.groupId().isBlank() ? null : repository.groupMembers(q.groupId());
+        Set<String> archivedPeriods = repository.archivedPeriodIds();
         List<CalendarShift> result = new ArrayList<>();
         for (ShiftDetail detail : shifts.search(from, to, blankToNull(q.locationId()), false)) {
+            if (detail.shift().periodId() != null && archivedPeriods.contains(detail.shift().periodId())) continue;
             // Lọc theo kỳ chỉ lấy ca gắn đúng kỳ; ca chưa phân loại (period_id NULL) không được tính vào kỳ nào.
             if (q.periodId() != null && !q.periodId().isBlank() && !q.periodId().equals(detail.shift().periodId())) {
                 continue;
@@ -165,9 +167,12 @@ public class CalendarService {
             }
         }
         List<MyShift> result = new ArrayList<>();
+        Set<String> archivedPeriods = repository.archivedPeriodIds();
         double total = 0;
         for (ShiftDetail detail : shifts.search(range[0], range[1], null, false)) {
-            if (!"published".equals(detail.status()) || !mine.containsKey(detail.id())) {
+            String periodId = detail.shift().periodId();
+            if (!"published".equals(detail.status()) || !mine.containsKey(detail.id())
+                    || (periodId != null && archivedPeriods.contains(periodId))) {
                 continue;
             }
             ShiftInfo info = ShiftConfigRules.toShiftInfo(detail.id(), detail.shift());

@@ -37,6 +37,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -152,16 +153,26 @@ class ShiftRequestServiceTest {
     }
 
     @Test
-    void create_rejectsWhenTargetViolatesConstraints() {
-        when(validator.validate(eq("nv002"), eq("sh_1"), any(), any(), any()))
-                .thenReturn(List.of(Violation.block("OVERLAP", "Trùng lịch với Ca khác.")));
+    void coverExcludesEmployeesAlreadyAssignedToSameShift() {
+        var assigned = new UserDirectory.Employee("nv002", "Bích", "lvl1", "user", "active");
+        var colleague = new UserDirectory.Employee("nv003", "Chi", "lvl1", "user", "active");
+        when(users.activeEmployees()).thenReturn(List.of(assigned, colleague));
+        when(repository.confirmedAssignees("sh_1")).thenReturn(java.util.Set.of("nv001", "nv002"));
 
-        ApiException ex = assertThrows(ApiException.class, () -> service.create(AN,
+        assertEquals(List.of("nv003"), service.coverCandidates(AN, "asg_an").stream()
+                .map(ShiftRequestService.Candidate::userId).toList());
+        ApiException error = assertThrows(ApiException.class, () -> service.create(AN,
                 new ShiftRequestService.CreateRequest("cover", "asg_an", "nv002", null, "Bận")));
+        assertEquals("ALREADY_ASSIGNED", error.getCode());
+    }
 
-        assertEquals("VALIDATION_FAILED", ex.getCode());
-        assertTrue(ex.getDetails().get(0).contains("Trùng lịch"));
-        verify(repository, never()).insert(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    @Test
+    void create_coverDefersConstraintChecksUntilRecipientAccepts() {
+        when(repository.findById(anyString())).thenReturn(Optional.of(view("pending_peer", "cover", 0)));
+        ShiftRequestView result = service.create(AN,
+                new ShiftRequestService.CreateRequest("cover", "asg_an", "nv002", null, "Bận"));
+        assertEquals("pending_peer", result.status());
+        verifyNoInteractions(validator);
     }
 
     @Test
@@ -221,7 +232,8 @@ class ShiftRequestServiceTest {
         assertTrue(event.getValue().recipients().contains(DomainEvent.ROLE_ADMIN));
         assertTrue(event.getValue().recipients().containsAll(List.of("nv001", "nv002")));
         assertEquals("[ĐỔI CA THÀNH CÔNG]", event.getValue().title());
-        verify(schedule).reassign(eq("asg_an"), eq("nv001"), eq("nv002"), eq("nv002"), anyString());
+        verify(schedule).reassignAcceptedTransfer(eq("asg_an"), eq("nv001"), eq("nv002"), eq("nv002"), anyString());
+        verifyNoInteractions(validator);
     }
 
     /* ── Duyệt ───────────────────────────────────────────────────────── */

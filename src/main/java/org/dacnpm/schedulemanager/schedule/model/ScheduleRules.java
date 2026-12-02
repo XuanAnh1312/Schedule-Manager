@@ -82,6 +82,12 @@ public record ScheduleRules(
         return employeeOrder == null || requiredOrder == null || employeeOrder > requiredOrder;
     }
 
+    public static boolean canReceiveTransfer(String recipientLevel, String requiredLevel) {
+        return recipientLevel != null && (requiredLevel == null || requiredLevel.equals(recipientLevel)
+                || (standardLevelRank(requiredLevel) >= 0
+                    && standardLevelRank(recipientLevel) > standardLevelRank(requiredLevel)));
+    }
+
     public static int standardLevelRank(String id) {
         if (id == null) return -1;
         return switch (id) {

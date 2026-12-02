@@ -62,7 +62,7 @@ Không chạy `file://workspace.html`, không dùng `demo.html` để nghiệm t
 
 ## 4. Đăng nhập và thao tác ban đầu
 
-Tài khoản nhân viên do Admin cấp khi thêm hồ sơ; không có tự đăng ký. Nhân viên được tự đổi mật khẩu sau khi đăng nhập. Năm tài khoản thử và cách nạp chủ động: [Tài khoản nhân viên test](TAI_KHOAN_NHAN_VIEN_TEST.md).
+Tài khoản nhân viên do Admin cấp khi thêm hồ sơ; không có tự đăng ký. Nhân viên được tự đổi mật khẩu sau khi đăng nhập.
 
 Database mới có tài khoản seed `admin`, mật khẩu ban đầu `Admin@123` từ migration V4. Đây là tài khoản khởi tạo cho môi trường phát triển. Sau khi đăng nhập, chọn **Đổi mật khẩu** và đặt mật khẩu riêng trước khi cho người khác dùng. Mật khẩu mới tối thiểu 8 ký tự, tối đa 72 byte UTF-8 do BCrypt.
 
@@ -141,4 +141,4 @@ Script dưới chỉ nhận tên database QA đúng tiền tố, tạo bản bac
 
 Chạy khi các bài test đã xong, không có luồng đang ghi vào database nguồn để đối chiếu số bản ghi ổn định. SQL Server service account cần quyền ghi thư mục `.local-test/backups`. Kết quả ở `.local-test/backup-restore-evidence.json`; không đưa `.bak`, `.mdf`, `.ldf` lên Git.
 
-Tham khảo trạng thái nghiệm thu và kế hoạch mốc B trong `BAO_CAO_BAN_GIAO_MOC_A_VA_KE_HOACH_MOC_B.md` cùng thư mục này. Giữ nguyên `task_v1.1.md` làm chuẩn yêu cầu.
+Giữ nguyên `task_v1.1.md` làm chuẩn yêu cầu.

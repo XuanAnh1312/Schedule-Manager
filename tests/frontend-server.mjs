@@ -1,4 +1,4 @@
-// Local frontend host. Proxy keeps JWT/API and the attendance iframe on one origin.
+// Frontend host for browser tests. The proxy keeps the API and attendance iframe on one origin.
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';

@@ -223,7 +223,7 @@ public class PlanWorkflowService {
     }
 
     Readiness readiness(PlanView plan) {
-        ScheduleData d = data.load(plan.periodId())
+        ScheduleData d = (plan.options().registrationWeek() ? data.loadForRegistrationPreview(plan.periodId()) : data.load(plan.periodId()))
                 .orElseThrow(() -> PlanException.notFound("Không tìm thấy kỳ " + plan.periodId() + "."));
         RosterCheck check = checker.check(d, plan.shiftIds(), plan.roster());
         List<PairCheck> missing = new ArrayList<>();

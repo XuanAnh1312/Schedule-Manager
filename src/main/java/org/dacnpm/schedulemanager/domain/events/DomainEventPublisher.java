@@ -35,6 +35,8 @@ public class DomainEventPublisher {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher localEvents;
 
     public DomainEventPublisher(JdbcTemplate jdbc, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
@@ -64,6 +66,9 @@ public class DomainEventPublisher {
         } catch (DuplicateKeyException race) {
             // Hai giao dịch publish cùng eventId đồng thời: bản sau bị PK chặn → coi như đã có.
             return false;
+        }
+        if (inserted == 1 && EventTypes.SHIFT_REQUEST_APPROVED.equals(event.type())) {
+            localEvents.publishEvent(event);
         }
         return inserted == 1;
     }

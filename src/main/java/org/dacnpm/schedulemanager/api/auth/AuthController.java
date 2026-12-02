@@ -49,11 +49,11 @@ public class AuthController {
 
     /**
      * POST /api/auth/logout
-     * Stateless JWT API: no server-side session to invalidate.
-     * Client must discard its token upon receiving this response.
+     * Persistently revokes this JWT; clients also discard their local token.
      */
     @PostMapping("/auth/logout")
-    public ResponseEntity<Map<String, String>> logout() {
+    public ResponseEntity<Map<String, String>> logout(@org.springframework.web.bind.annotation.RequestHeader(value="Authorization",required=false) String authorization) {
+        authService.logout(authorization);
         return ResponseEntity.ok(Map.of("message", "Đã đăng xuất. Vui lòng xóa token khỏi client."));
     }
 

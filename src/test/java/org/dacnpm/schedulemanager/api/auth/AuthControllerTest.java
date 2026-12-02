@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <ul>
  *   <li>POST /api/auth/login — public, returns JWT on success</li>
- *   <li>POST /api/auth/logout — public, stateless confirmation</li>
+ *   <li>POST /api/auth/logout — public, revokes a supplied session token</li>
  *   <li>POST /api/auth/change-password — requires JWT, actor from token (AC-11)</li>
  *   <li>GET  /api/me — requires JWT, returns active user profile (AC-10)</li>
  * </ul>
@@ -44,6 +44,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.jwt.expiration-ms=3600000"
 })
 class AuthControllerTest {
+
+    @Test
+    void secureResponsesCarryHstsAndCsp() throws Exception {
+        mockMvc.perform(post("/api/auth/login").secure(true).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"username\":\"missing\",\"password\":\"invalid\"}"))
+            .andExpect(header().string("Strict-Transport-Security",org.hamcrest.Matchers.containsString("max-age=31536000")))
+            .andExpect(header().string("Content-Security-Policy",org.hamcrest.Matchers.containsString("script-src 'self'")));
+    }
 
     @Autowired
     private MockMvc mockMvc;

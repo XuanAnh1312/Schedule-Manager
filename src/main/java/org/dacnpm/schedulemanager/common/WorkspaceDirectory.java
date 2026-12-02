@@ -1,5 +1,7 @@
 package org.dacnpm.schedulemanager.common;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
@@ -21,7 +23,7 @@ import org.springframework.dao.DataIntegrityViolationException;
  * Tất cả actor ID lấy từ JWT, không tin client-supplied userId (AC-11).
  *
  * <p>Admin: CRUD nhân viên, xem danh mục tổ chức.
- * Employee: chỉ đọc profile của chính mình qua /api/my/profile (A-03).
+ * Employee: xem và cập nhật thông tin cá nhân của chính mình qua /api/my/profile.
  */
 @RestController
 @Profile("sqlserver")
@@ -29,11 +31,13 @@ public class WorkspaceDirectory {
     private final JdbcTemplate jdbc;
     private final PasswordEncoder passwords;
     private final AuditTrail audit;
+    private final Clock clock;
 
-    public WorkspaceDirectory(JdbcTemplate jdbc, PasswordEncoder passwords, AuditTrail audit) {
+    public WorkspaceDirectory(JdbcTemplate jdbc, PasswordEncoder passwords, AuditTrail audit, Clock clock) {
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.audit = audit;
+        this.clock = clock;
     }
 
     /* ═══════════════════════════ ADMIN — Employee CRUD ══════════════════════════ */
@@ -61,7 +65,8 @@ public class WorkspaceDirectory {
                        level_id AS levelId, status, branch_id AS branchId,
                        employee_type_id AS employeeTypeId, group_id AS groupId,
                        phone, email, join_date AS joinDate, note, department_id AS departmentId,
-                       manager_id AS managerId, archived_at AS archivedAt, version, created_at AS createdAt, updated_at AS updatedAt
+                       manager_id AS managerId, archived_at AS archivedAt, birth_date AS birthDate, address,
+                       version, created_at AS createdAt, updated_at AS updatedAt
                 FROM users WHERE id = ? AND role = 'user'
                 """, id);
         if (rows.isEmpty()) throw ApiException.notFound("nhân viên");
@@ -85,11 +90,13 @@ public class WorkspaceDirectory {
         Object[] args={q,"%"+q+"%","%"+q+"%",status,status,branchId,branchId};
         var params=new java.util.ArrayList<Object>(java.util.Arrays.asList(args));params.add(page*size);params.add(size);
         return Map.of("items",jdbc.queryForList("SELECT id,username,full_name AS fullName,employee_code AS employeeCode,level_id AS levelId,status,branch_id AS branchId,employee_type_id AS employeeTypeId,group_id AS groupId,phone,email,join_date AS joinDate,note,department_id AS departmentId,manager_id AS managerId,archived_at AS archivedAt,version FROM users"+where+" ORDER BY full_name,id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",params.toArray()),
-            "total",jdbc.queryForObject("SELECT COUNT(*) FROM users"+where,Integer.class,args),"page",page,"size",size);
+            "total",jdbc.queryForObject("SELECT COUNT(*) FROM users"+where,Integer.class,args),"page",page,"size",size,
+            "employeeHrAvailable",true);
     }
 
     /** POST /api/workspace/employees — tạo nhân viên mới (admin only). */
     @PostMapping("/api/workspace/employees")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @Transactional
     public Map<String, String> create(@RequestBody EmployeeInput in) {
         CurrentUser actor = CurrentUser.require();
@@ -115,7 +122,8 @@ public class WorkspaceDirectory {
             throw ApiException.conflict("EMPLOYEE_CONFLICT", "Mã/tài khoản đã tồn tại hoặc danh mục không hợp lệ.");
         }
         validateManager(id,in.managerId());
-        jdbc.update("UPDATE users SET department_id=?,manager_id=? WHERE id=?",in.departmentId(),in.managerId(),id);
+        jdbc.update("UPDATE users SET department_id=?,manager_id=? WHERE id=?",
+                employeeDepartment(in, null),in.managerId(),id);
         audit.record("employee_create", "Tạo nhân viên", id, actor.id(), null,
                 employee(id), null);
         return Map.of("id", id);
@@ -146,13 +154,25 @@ public class WorkspaceDirectory {
                     in.branchId(), in.employeeTypeId(), in.groupId(),
                     in.phone(), in.email(),
                     in.joinDate() != null ? java.sql.Date.valueOf(in.joinDate()) : null,
-                    in.note(), in.departmentId(),in.managerId(),id);
+                    in.note(), employeeDepartment(in, (String) before.get("departmentId")),in.managerId(),id);
         } catch (DataIntegrityViolationException e) {
             throw ApiException.conflict("EMPLOYEE_CONFLICT", "Mã/tài khoản đã tồn tại hoặc danh mục không hợp lệ.");
         }
         audit.record("employee_update", "Cập nhật nhân viên", id, actor.id(),
                 before, employee(id), null);
         return Map.of("id", id);
+    }
+
+    private String employeeDepartment(EmployeeInput in, String previous) {
+        var type = jdbc.queryForList("SELECT name FROM dbo.employee_types WHERE id=?", String.class,
+                in.employeeTypeId()).stream().findFirst().orElse("");
+        if ("Toàn thời gian".equals(type)) return in.departmentId();
+        if ("Bán thời gian".equals(type)) {
+            return jdbc.queryForList("SELECT id FROM dbo.departments WHERE name=N'Vận hành'", String.class)
+                    .stream().findFirst().orElseThrow(() -> ApiException.conflict(
+                            "OPERATIONS_DEPARTMENT_MISSING", "Cần có bộ phận Vận hành để lưu nhân viên bán thời gian."));
+        }
+        return previous;
     }
 
     private static void validate(EmployeeInput in) {
@@ -216,24 +236,73 @@ public class WorkspaceDirectory {
 
     /**
      * GET /api/my/profile — profile của nhân viên đang đăng nhập (A-03).
-     * Employee chỉ đọc tài nguyên của chính mình; actor ID lấy từ JWT.
+     * Actor ID lấy từ JWT.
      */
     @GetMapping("/api/my/profile")
     public Map<String, Object> myProfile() {
-        var actor = CurrentUser.require();
+        return personalProfile(CurrentUser.require().id());
+    }
+
+    private Map<String, Object> personalProfile(String userId) {
         var rows = jdbc.queryForList("""
-                SELECT id, username, full_name AS fullName, employee_code AS employeeCode,
-                       level_id AS levelId, status, branch_id AS branchId,
-                       employee_type_id AS employeeTypeId, group_id AS groupId,
-                       phone, email, join_date AS joinDate, note
-                FROM users WHERE id = ?
-                """, actor.id());
+                SELECT u.id, u.username, u.full_name AS fullName, u.employee_code AS employeeCode,
+                       u.level_id AS levelId, u.status, u.branch_id AS branchId,
+                       u.employee_type_id AS employeeTypeId, u.group_id AS groupId,
+                       u.phone, u.email, u.join_date AS joinDate, u.note, u.version,
+                       u.birth_date AS birthDate, u.address,
+                       l.name AS levelName, b.name AS branchName, d.name AS departmentName,
+                       g.name AS groupName, m.full_name AS managerName
+                FROM users u
+                LEFT JOIN levels l ON l.id=u.level_id
+                LEFT JOIN locations b ON b.id=u.branch_id
+                LEFT JOIN departments d ON d.id=u.department_id
+                LEFT JOIN work_groups g ON g.id=u.group_id
+                LEFT JOIN users m ON m.id=u.manager_id
+                WHERE u.id = ?
+                """, userId);
         if (rows.isEmpty())
             throw new ApiException(org.springframework.http.HttpStatus.UNAUTHORIZED,
                     "UNAUTHORIZED", "Tài khoản không còn tồn tại.");
         return rows.get(0);
     }
 
-    /* ═══════════════════════════ WorkspaceResources ════════════════════════════ */
-    // WorkspaceResources bean giữ nguyên ở file riêng.
+    public record PersonalInput(String fullName, String phone, String email,
+                                String address, LocalDate birthDate, Integer version) {}
+
+    @PutMapping("/api/my/profile")
+    @Transactional
+    public Map<String, Object> updateMyProfile(@RequestBody PersonalInput input) {
+        var actor = CurrentUser.require();
+        String fullName = clean(input.fullName());
+        String phone = clean(input.phone());
+        String email = clean(input.email());
+        String address = clean(input.address());
+        if (fullName == null || fullName.length() > 100)
+            throw ApiException.badRequest("INVALID_PROFILE", "Họ tên cần từ 1 đến 100 ký tự.");
+        if (phone != null && (phone.length() > 30 || !phone.matches("\\+?[0-9][0-9 .()-]*")))
+            throw ApiException.badRequest("INVALID_PROFILE", "Số điện thoại không hợp lệ.");
+        if (email != null && (email.length() > 254 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")))
+            throw ApiException.badRequest("INVALID_PROFILE", "Email liên hệ không hợp lệ.");
+        if (address != null && address.length() > 500)
+            throw ApiException.badRequest("INVALID_PROFILE", "Địa chỉ tối đa 500 ký tự.");
+        if (input.birthDate() != null && (input.birthDate().getYear() < 1
+                || input.birthDate().isAfter(BusinessTime.today(clock))))
+            throw ApiException.badRequest("INVALID_PROFILE", "Ngày sinh không hợp lệ.");
+        if (input.version() == null)
+            throw ApiException.badRequest("VERSION_REQUIRED", "Vui lòng tải lại hồ sơ trước khi lưu.");
+
+        int changed = jdbc.update("""
+                UPDATE users SET full_name=?, phone=?, email=?, address=?, birth_date=?,
+                    version=version+1, updated_at=SYSUTCDATETIME()
+                WHERE id=? AND version=? AND status='active' AND archived_at IS NULL
+                """, fullName, phone, email, address, input.birthDate(), actor.id(), input.version());
+        if (changed == 0)
+            throw ApiException.conflict("STALE_EMPLOYEE", "Hồ sơ đã thay đổi. Vui lòng tải lại.");
+        audit.record("profile_update", "Cập nhật hồ sơ cá nhân", actor.id(), actor.id(), null, null, null);
+        return personalProfile(actor.id());
+    }
+
+    private static String clean(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
 }

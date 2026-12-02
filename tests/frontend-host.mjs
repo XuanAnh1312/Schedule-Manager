@@ -17,7 +17,7 @@ try{
   while(true){try{const response=await fetch(base);if(response.ok)break;}catch{}
     if(Date.now()>deadline)throw Error('Frontend host did not start');await new Promise(resolve=>setTimeout(resolve,100));
   }
-  for(const path of ['/.env','/pom.xml','/src/main/resources/application.properties','/.git/config','/HUONG_DAN/CHAY_BACKEND.bat','/demo.html'])assert.equal((await fetch(base+path)).status,404,path);
+  for(const path of ['/.env','/pom.xml','/src/main/resources/application.properties','/.git/config','/HUONG_DAN/CHAY_HE_THONG.bat','/demo.html'])assert.equal((await fetch(base+path)).status,404,path);
   assert.equal((await fetch(base+'/workspace.html',{method:'HEAD'})).status,200);
   assert.equal((await fetch(base+'/workspace.html',{method:'POST'})).status,405);
   assert.equal((await fetch(base+'/api/me')).status,401);
@@ -26,9 +26,19 @@ try{
   browser=await playwright.chromium.launch({headless:true});
   const page=await browser.newPage({viewport:{width:390,height:844}});const runtime=[];page.on('pageerror',error=>runtime.push(error.message));
   await page.goto(base);await page.locator('#login-form [name=username]').fill(fixture.adminUsername);await page.locator('#login-form [name=password]').fill(fixture.adminPassword);
+  const password=page.locator('#login-password');
+  assert.equal(await password.getAttribute('type'),'password');
+  await page.getByRole('button',{name:'Hiện mật khẩu'}).press('Space');
+  assert.equal(await password.getAttribute('type'),'text');
+  await page.getByRole('button',{name:'Ẩn mật khẩu'}).click();
+  assert.equal(await password.getAttribute('type'),'password');
+  await page.getByRole('button',{name:'Hiện mật khẩu'}).click();
   await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
   try{await page.locator('#workspace').waitFor({state:'visible'});}catch(error){throw Error('Frontend login failed: '+await page.locator('#login-error').textContent(),{cause:error});}
   await page.locator('#content[aria-busy=false]').waitFor();
+  assert.equal(await password.getAttribute('type'),'password');
+  assert.equal((await password.inputValue()).length,0);
+  await page.locator('#navigation-toggle').click();
   await page.locator('[data-route=attendance]').click();await page.frameLocator('iframe').locator('#app-view').waitFor({state:'visible'});
   assert.equal(await page.frameLocator('iframe').locator('#login-view').isVisible(),false);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

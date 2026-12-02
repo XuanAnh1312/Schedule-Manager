@@ -29,12 +29,23 @@ public class AvailabilityRepository {
                                   LocalDateTime submittedAtUtc, LocalDateTime updatedAtUtc) {}
 
     /** Khoảng giờ đã gửi, phẳng để tổng hợp. */
-    public record SubmittedSlot(String userId, LocalDate date, LocalTime start, LocalTime end, String type) {}
+    public record SubmittedSlot(String userId, LocalDate date, LocalTime start, LocalTime end,
+                                String type, boolean timetable) {}
 
     private final JdbcTemplate jdbc;
 
     public AvailabilityRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public List<String> fullTimeEmployeesWithoutRegistration(String periodId) {
+        return jdbc.queryForList("""
+                SELECT u.id FROM users u
+                JOIN employee_types t ON t.id = u.employee_type_id
+                WHERE u.role = 'user' AND u.status = 'active' AND t.name = N'Toàn thời gian'
+                  AND NOT EXISTS (SELECT 1 FROM availability_registrations r
+                                  WHERE r.period_id = ? AND r.user_id = u.id)
+                """, String.class, periodId);
     }
 
     public Optional<RegistrationRow> find(String userId, String periodId) {
@@ -119,15 +130,22 @@ public class AvailabilityRepository {
 
     public List<SubmittedSlot> findSubmittedSlots(String periodId) {
         return jdbc.query("""
-                SELECT r.user_id, e.available_date, s.start_time, s.end_time, s.slot_type
+                SELECT r.user_id, e.available_date, s.start_time, s.end_time, s.slot_type, 0 AS timetable
                   FROM availability_registrations r
                   JOIN availability_entries e ON e.registration_id = r.id
                   JOIN availability_slots s ON s.entry_id = e.id
                  WHERE r.period_id = ? AND r.status = 'submitted'
+                   AND NOT EXISTS (SELECT 1 FROM registration_timetables t WHERE t.period_id = r.period_id)
+                UNION ALL
+                SELECT r.user_id, s.shift_date, s.start_time, s.end_time, 'available', 1
+                  FROM availability_registrations r
+                  JOIN availability_shift_choices c ON c.registration_id = r.id
+                  JOIN shifts s ON s.id = c.shift_id
+                 WHERE r.period_id = ? AND r.status = 'submitted' AND s.cancelled_at IS NULL
                 """, (rs, i) -> new SubmittedSlot(rs.getString("user_id"),
                 rs.getObject("available_date", LocalDate.class),
                 rs.getObject("start_time", LocalTime.class),
                 rs.getObject("end_time", LocalTime.class),
-                rs.getString("slot_type")), periodId);
+                rs.getString("slot_type"), rs.getBoolean("timetable")), periodId, periodId);
     }
 }

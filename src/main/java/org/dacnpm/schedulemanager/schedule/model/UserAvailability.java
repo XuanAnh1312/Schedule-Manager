@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Đăng ký thời gian rảnh của nhân viên trong một kỳ.
@@ -12,9 +13,18 @@ import java.util.Map;
  * @param slotsByDate ngày -> các khoảng rảnh trong ngày đó
  */
 public record UserAvailability(String userId, boolean submitted, Map<LocalDate, List<TimeRange>> slotsByDate,
-                               Map<LocalDate,List<TimeRange>> unavailableByDate) {
+                               Map<LocalDate,List<TimeRange>> unavailableByDate, Set<String> selectedShiftIds) {
     public UserAvailability(String userId,boolean submitted,Map<LocalDate,List<TimeRange>> slotsByDate) {
         this(userId,submitted,slotsByDate,Map.of());
+    }
+
+    public UserAvailability(String userId, boolean submitted, Map<LocalDate, List<TimeRange>> slotsByDate,
+                            Map<LocalDate, List<TimeRange>> unavailableByDate) {
+        this(userId, submitted, slotsByDate, unavailableByDate, null);
+    }
+
+    public UserAvailability withShiftChoices(Set<String> shiftIds) {
+        return new UserAvailability(userId, submitted, slotsByDate, unavailableByDate, shiftIds);
     }
 
     /** Explicit unavailable intervals always win, including intervals crossing midnight. */
@@ -66,5 +76,6 @@ public record UserAvailability(String userId, boolean submitted, Map<LocalDate, 
         Map<LocalDate,List<TimeRange>> deniedCopy=new HashMap<>();
         if(unavailableByDate!=null)unavailableByDate.forEach((date,ranges)->deniedCopy.put(date,List.copyOf(ranges)));
         unavailableByDate=Map.copyOf(deniedCopy);
+        selectedShiftIds = selectedShiftIds == null ? null : Set.copyOf(selectedShiftIds);
     }
 }

@@ -20,7 +20,7 @@ public class UserRepository {
 
     public Optional<UserRecord> findByUsername(String username) {
         var results = jdbcTemplate.query(
-                "SELECT id, username, password_hash, role, status FROM users WHERE username = ?",
+                "SELECT id, username, password_hash, role, status FROM users WITH (UPDLOCK,HOLDLOCK) WHERE username = ?",
                 (rs, rowNum) -> new UserRecord(
                         rs.getString("id"),
                         rs.getString("username"),
@@ -82,10 +82,20 @@ public class UserRepository {
         return out;
     }
 
+    public int tokenVersion(String id) {
+        return jdbcTemplate.queryForObject("SELECT token_version FROM users WHERE id=?", Integer.class, id);
+    }
+
+    public void revokeToken(String tokenId, java.util.Date expiresAt) {
+        jdbcTemplate.update("DELETE FROM revoked_tokens WHERE expires_at<SYSUTCDATETIME()");
+        jdbcTemplate.update("INSERT INTO revoked_tokens(token_id,expires_at) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM revoked_tokens WITH (UPDLOCK,HOLDLOCK) WHERE token_id=?)",
+            tokenId, new java.sql.Timestamp(expiresAt.getTime()), tokenId);
+    }
+
     /** Update the bcrypt hash of an existing user. */
     public void updatePassword(String id, String newHash) {
         jdbcTemplate.update(
-                "UPDATE users SET password_hash = ?, updated_at = SYSUTCDATETIME() WHERE id = ?",
+                "UPDATE users SET password_hash = ?, token_version = token_version + 1, updated_at = SYSUTCDATETIME() WHERE id = ?",
                 newHash, id
         );
     }

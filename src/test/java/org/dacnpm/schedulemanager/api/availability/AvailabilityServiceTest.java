@@ -53,7 +53,8 @@ class AvailabilityServiceTest {
         periods = mock(PeriodRepository.class);
         audit = mock(AuditTrail.class);
         clock = MutableClock.atVn(LocalDateTime.of(2026, 10, 3, 9, 0));
-        service = new AvailabilityService(repository, periods, audit, clock);
+        service = new AvailabilityService(repository, periods, audit, clock,
+                mock(org.dacnpm.schedulemanager.api.periods.RegistrationTimetableRepository.class));
         when(periods.isApplicableActiveEmployee(anyString(), anyString())).thenReturn(true);
         when(repository.find(anyString(), anyString())).thenReturn(Optional.empty());
     }
@@ -180,6 +181,19 @@ class AvailabilityServiceTest {
     }
 
     @Test
+    void save_withoutAnyDay_cannotEraseASubmittedRegistration() {
+        givenPeriod(PeriodStatus.OPEN, true);
+        when(repository.find("nv001", "p1")).thenReturn(Optional.of(
+                new AvailabilityRepository.RegistrationRow("r1", "nv001", "p1", "submitted",
+                        BusinessTime.nowUtc(clock), null)));
+
+        assertEquals("EMPTY_REGISTRATION", assertThrows(ApiException.class,
+                () -> service.saveMine(EMPLOYEE, "p1", new SaveRequest(List.of()))).getCode());
+        verify(repository, never()).updateStatus(anyString(), anyString(), any());
+        verify(repository, never()).replaceEntries(anyString(), any());
+    }
+
+    @Test
     void submit_success_storesSubmittedAndAudits() {
         givenPeriod(PeriodStatus.OPEN, true);
         service.submitMine(EMPLOYEE, "p1", oneDay());
@@ -212,6 +226,20 @@ class AvailabilityServiceTest {
     }
 
     /* ── Hỗ trợ ──────────────────────────────────────────────────────────── */
+
+    @Test
+    void adminCanInspectDraftPeriodButEmployeesCannotRegister() {
+        givenPeriod(PeriodStatus.DRAFT, true);
+        when(periods.findApplicableEmployees("p1")).thenReturn(List.of(new PeriodRepository.Employee("nv001","NV001","An")));
+        when(repository.findByPeriod("p1")).thenReturn(List.of());
+        when(repository.findSubmittedSlots("p1")).thenReturn(List.of());
+        assertEquals(1, service.progress(ADMIN,"p1").notStarted());
+        assertEquals(0, service.summary(ADMIN,"p1").submitted());
+        assertTrue(service.submitted(ADMIN,"p1").isEmpty());
+        assertThrows(ApiException.class,()->service.getMine(EMPLOYEE,"p1"));
+        assertThrows(ApiException.class,()->service.saveMine(EMPLOYEE,"p1",oneDay()));
+        verify(repository,never()).replaceEntries(any(),any());
+    }
 
     private PeriodRecord givenPeriod(PeriodStatus status, boolean autoLock) {
         return givenPeriod(status, autoLock, LocalDateTime.of(2026, 9, 20, 8, 0));

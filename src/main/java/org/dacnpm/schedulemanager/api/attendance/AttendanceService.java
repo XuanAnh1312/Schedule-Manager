@@ -174,6 +174,8 @@ public class AttendanceService {
     }
     public List<Map<String,Object>> records(String actor,String userId,String periodId) {
         boolean admin=isAdmin(actor);
+        if(admin && (userId==null||userId.isBlank()))
+            return query("SELECT TOP 200 id,record_id,request_id,user_id,actor_id,action,before_json,after_json,reason,occurred_at FROM attendance_audit ORDER BY occurred_at DESC,id DESC");
         String target=(userId==null||userId.isBlank())?actor:userId;
         if(!admin && !target.equals(actor)) throw error(HttpStatus.FORBIDDEN,"Không có quyền xem công người khác");
         List<Map<String,Object>> rows=query("""
@@ -343,6 +345,8 @@ public class AttendanceService {
     }
     public List<Map<String,Object>> auditHistory(String actor,String userId){
         boolean admin=isAdmin(actor);
+        if(admin && (userId==null||userId.isBlank()))
+            return query("SELECT TOP 200 id,record_id,request_id,user_id,actor_id,action,before_json,after_json,reason,occurred_at FROM attendance_audit ORDER BY occurred_at DESC,id DESC");
         String target=(userId==null||userId.isBlank())?actor:userId;
         if(!admin && !actor.equals(target)) throw error(HttpStatus.FORBIDDEN,"Không có quyền xem lịch sử của người khác");
         return query("SELECT TOP 200 id,record_id,request_id,user_id,actor_id,action,before_json,after_json,reason,occurred_at FROM attendance_audit WHERE user_id=? ORDER BY occurred_at DESC",target);

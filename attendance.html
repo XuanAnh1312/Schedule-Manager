@@ -19,7 +19,15 @@
       <p>Đăng nhập bằng tài khoản chấm công được cấp để xem và cập nhật thông tin làm việc.</p>
       <form id="login-form">
         <label>Tên đăng nhập <input name="username" required autocomplete="username" placeholder="Nhập tên đăng nhập"></label>
-        <label>Mật khẩu <input name="password" required type="password" autocomplete="current-password"></label>
+        <div class="password-field">
+          <label for="login-password">Mật khẩu</label>
+          <div class="password-control">
+            <input id="login-password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+            <button class="password-toggle" id="password-toggle" type="button" aria-label="Hiện mật khẩu" aria-controls="login-password">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path class="password-slash" d="m3 3 18 18"/></svg>
+            </button>
+          </div>
+        </div>
         <button type="submit">Đăng nhập</button>
       </form>
       <p id="login-message" role="alert"></p>
@@ -52,8 +60,8 @@
           <form id="request-form">
             <label>Ca cần điều chỉnh <select name="shiftId" id="request-shift" required></select></label>
             <label>Mã lượt chấm công (nếu điều chỉnh lượt đã có) <input name="recordId" placeholder="Nhập mã lượt công cần điều chỉnh, nếu có"></label>
-            <label>Giờ vào đề nghị <input type="datetime-local" name="clockIn" required></label>
-            <label>Giờ ra đề nghị <input type="datetime-local" name="clockOut" required></label>
+            <label>Giờ vào đề nghị <input type="datetime-local" name="clockIn" max="9999-12-31T23:59" required></label>
+            <label>Giờ ra đề nghị <input type="datetime-local" name="clockOut" max="9999-12-31T23:59" required></label>
             <label>Thời gian nghỉ (phút) <input type="number" min="0" max="1440" value="0" name="breakMinutes" required></label>
             <label>Lý do đề nghị <textarea name="reason" minlength="5" required rows="3" placeholder="Nêu lý do cụ thể"></textarea></label>
             <button type="submit">Gửi đề nghị điều chỉnh</button>

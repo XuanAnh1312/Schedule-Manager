@@ -129,7 +129,7 @@ public class ReportService {
         if(admin){
             String selected=userId==null||userId.isBlank()?null:userId;
             String assigned=" AND (? IS NULL OR EXISTS(SELECT 1 FROM assignments ax WHERE ax.shift_id=s.id AND ax.user_id=? AND ax.status='confirmed'))";
-            Integer shifts=db.queryForObject("SELECT COUNT(*) FROM shifts s WHERE period_id=? AND cancelled_at IS NULL"+assigned,Integer.class,periodId,selected,selected);
+            Integer shifts=db.queryForObject("SELECT COUNT(*) FROM shifts s WHERE period_id=? AND cancelled_at IS NULL AND registration_pending=0"+assigned,Integer.class,periodId,selected,selected);
             Integer published=db.queryForObject("SELECT COUNT(*) FROM shifts s WHERE status='published' AND period_id=? AND cancelled_at IS NULL"+assigned,Integer.class,periodId,selected,selected);
             Integer understaffed=db.queryForObject("""
               SELECT COUNT(*) FROM shifts s WHERE s.status='published' AND s.period_id=? AND s.cancelled_at IS NULL

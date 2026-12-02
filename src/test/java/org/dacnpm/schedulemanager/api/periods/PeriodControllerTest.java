@@ -45,6 +45,14 @@ class PeriodControllerTest {
     private PeriodService service;
 
     @Test
+    void integrityViolationIsA409EnvelopeInsteadOfA500OrSqlLeak() throws Exception {
+        when(service.list(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("private SQL statement"));
+        mockMvc.perform(get("/api/periods").header(HttpHeaders.AUTHORIZATION,"Bearer "+jwtUtil.issue("admin","admin","admin")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DATA_CONFLICT"))
+            .andExpect(jsonPath("$.details").isArray());
+    }
+
+    @Test
     void withoutToken_returns401() throws Exception {
         mockMvc.perform(get("/api/periods")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/periods/p1/reopen")).andExpect(status().isUnauthorized());

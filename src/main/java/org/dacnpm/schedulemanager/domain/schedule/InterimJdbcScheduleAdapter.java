@@ -70,7 +70,7 @@ public class InterimJdbcScheduleAdapter implements AssignmentValidationService, 
         return jdbc.query("""
                 SELECT s.id, s.name, s.shift_date, s.start_time, s.end_time, s.status, s.total_required,
                        (SELECT COUNT(*) FROM assignments a WHERE a.shift_id = s.id AND a.status = 'confirmed') AS confirmed
-                FROM shifts s WHERE s.id = ?
+                FROM shifts s WHERE s.id = ? AND s.registration_pending = 0
                 """, (rs, i) -> new ShiftInfo(
                 rs.getString("id"),
                 rs.getString("name"),

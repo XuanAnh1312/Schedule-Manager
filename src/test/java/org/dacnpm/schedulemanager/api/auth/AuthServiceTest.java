@@ -40,6 +40,28 @@ class AuthServiceTest {
     // ── login: success ────────────────────────────────────────────────────────
 
     @Test
+    void logoutRevokesOnlyTheSuppliedTokenAndNewLoginsHaveUniqueSessionIds() {
+        String first=jwtUtil.issue("usr_001","alice","user",3);
+        String second=jwtUtil.issue("usr_001","alice","user",3);
+        var claims=jwtUtil.validate(first).orElseThrow();
+        assertNotEquals(claims.getId(),jwtUtil.validate(second).orElseThrow().getId());
+        assertEquals(3,claims.get("tokenVersion",Integer.class));
+        authService.logout("Bearer "+first);
+        verify(userRepository).revokeToken(claims.getId(),claims.getExpiration());
+        authService.logout(null);
+        authService.logout("Bearer invalid");
+        verifyNoMoreInteractions(userRepository);
+    }
+
+    @Test
+    void loginIncludesCurrentDatabaseTokenVersion() {
+        when(userRepository.findByUsername("alice")).thenReturn(Optional.of(new UserRecord("usr_001","alice",passwordEncoder.encode("Test@123"),"user","active")));
+        when(userRepository.tokenVersion("usr_001")).thenReturn(7);
+        var claims=jwtUtil.validate(authService.login("alice","Test@123").orElseThrow()).orElseThrow();
+        assertEquals(7,claims.get("tokenVersion",Integer.class));
+    }
+
+    @Test
     void login_withValidCredentials_returnsJwt() {
         String raw  = "Admin@123";
         String hash = passwordEncoder.encode(raw);

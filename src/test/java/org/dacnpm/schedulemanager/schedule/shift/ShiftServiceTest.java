@@ -46,7 +46,8 @@ class ShiftServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ShiftService(shifts, data, new AssignmentValidator(), new ObjectMapper().findAndRegisterModules());
+        service = new ShiftService(shifts, data, new AssignmentValidator(), new ObjectMapper().findAndRegisterModules(),
+                java.time.Clock.systemUTC());
         when(shifts.missingIds(anyString(), any())).thenReturn(List.of());
         when(shifts.validPeriod(anyString(), any())).thenReturn(true);
         when(shifts.confirmedAssignees(anyString())).thenReturn(Set.of());

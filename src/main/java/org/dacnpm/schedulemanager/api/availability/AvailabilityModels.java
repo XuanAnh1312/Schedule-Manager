@@ -1,6 +1,7 @@
 package org.dacnpm.schedulemanager.api.availability;
 
 import org.dacnpm.schedulemanager.api.periods.PeriodView;
+import org.dacnpm.schedulemanager.api.periods.RegistrationTimetable.Layout;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,7 +28,11 @@ public final class AvailabilityModels {
     public record Entry(LocalDate date, List<Slot> slots) {}
 
     /** Body lưu nháp / gửi đăng ký: toàn bộ các ngày đang có trên form (thay thế bản cũ). */
-    public record SaveRequest(List<Entry> entries) {}
+    public record SaveRequest(List<Entry> entries, List<String> shiftIds) {
+        public SaveRequest(List<Entry> entries) {
+            this(entries, null);
+        }
+    }
 
     /**
      * Đăng ký của một nhân viên.
@@ -46,7 +51,8 @@ public final class AvailabilityModels {
     /**
      * Màn hình đăng ký của nhân viên. {@code editable} được tính lại theo giờ server ở mỗi lần đọc.
      */
-    public record MyAvailability(PeriodView period, Registration registration, boolean editable, String statusLabel) {}
+    public record MyAvailability(PeriodView period, Registration registration, boolean editable,
+                                 String statusLabel, Layout timetable, List<String> selectedShiftIds) {}
 
     /** Tình trạng gửi đăng ký của một nhân viên trong kỳ. */
     public record EmployeeProgress(String userId, String employeeCode, String fullName, String status,

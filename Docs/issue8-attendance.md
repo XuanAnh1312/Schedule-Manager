@@ -139,7 +139,7 @@ powershell -ExecutionPolicy Bypass -File tests\attendance-api.ps1 -Username admi
 
 - Mở `http://127.0.0.1:8000/tests/attendance-responsive.html` → chạy kiểm tra viewport 320,360,390,768,1024,1280.
 - Mở thêm `tests/browser-smoke.html` có sẵn để chạy lại regression của SPA (login/navigation/registration/calendar/modal). Phần này chưa sửa trực tiếp vì thuộc module khác.
-- Test thủ công Windows Settings > System > Display > Scale = 125% hoặc 150% (tùy máy), browser zoom 100% và 200%; ghi bằng chứng ảnh ở `Docs/issue8-ac-evidence.md`.
+- Test thủ công Windows Settings > System > Display > Scale = 125% hoặc 150% (tùy máy), browser zoom 100% và 200%; ghi kết quả trong `task_v1.1.md` mục 3.6; ảnh kiểm thử mới đặt trong `.local-test/screenshots/` (ignored).
 - Tab qua login/form/button, nhập sai, xác nhận focus ring rõ, kiểm tra bảng cuộn ngang **trong** vùng bảng, không tràn trang.
 - Kiểm tra màn nhỏ modal/hàng đợi và text dài. Modal gốc không thay đổi, cần chạy smoke gốc.
 

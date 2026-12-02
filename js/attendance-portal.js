@@ -16,6 +16,7 @@
     return n;
   };
   function message(text,error=false){$('status').textContent=text;$('status').className=error?'error':'success';}
+  function clearSession(){token='';me=null;sessionStorage.removeItem('attendance_jwt');$('app-view').hidden=true;$('login-view').hidden=false;if(window.parent!==window)window.parent.postMessage({type:'hrm:logout'},location.origin);}
   async function api(path,options={}) {
     const headers={'Accept':'application/json',...(options.body?{'Content-Type':'application/json'}:{}),...(token?{'Authorization':`Bearer ${token}`}:{})};
     let res;
@@ -23,7 +24,7 @@
     catch { throw new Error('Không thể kết nối đến hệ thống chấm công. Vui lòng thử lại sau hoặc liên hệ quản trị viên.'); }
     if(!res.ok){
       let payload={};try{payload=await res.json()}catch{}
-      if(res.status===401){token='';sessionStorage.removeItem('attendance_jwt');$('app-view').hidden=true;$('login-view').hidden=false;}
+      if(res.status===401&&token&&path!=='/api/auth/login')clearSession();
       throw new Error(`${res.status}: ${payload.error || res.statusText}`);
     }
     if(options.raw) return res;
@@ -59,8 +60,8 @@
     refreshSelect($('period-select'),periods,p=>`${p.name} (${p.startDate} → ${p.endDate})`);
     currentPeriod=$('period-select').value;
     shifts=await api('/api/attendance/shifts');
-    refreshSelect($('shift-select'),shifts,s=>`${s.name} · ${s.shift_date} · ${s.start_time}`);
-    refreshSelect($('request-shift'),shifts,s=>`${s.name} · ${s.shift_date}`);
+    refreshSelect($('shift-select'),shifts,s=>`${s.name} · ${s.shiftDate} · ${s.startTime}`);
+    refreshSelect($('request-shift'),shifts,s=>`${s.name} · ${s.shiftDate}`);
     if(!currentPeriod){$('summary').replaceChildren();$('report-body').replaceChildren();message('Chưa có kỳ báo cáo được thiết lập. Vui lòng liên hệ quản trị viên.',true);return;}
     const [dashboard,own,requests,audit]=await Promise.all([
       api('/api/reports/dashboard?periodId='+encodeURIComponent(currentPeriod)),
@@ -70,14 +71,14 @@
     ]);
     records=own;
     paintDashboard(dashboard);
-    table('records-body',own,[r=>`${r.shift_name} (${r.shift_date}) · ${r.id}`,r=>fmtTime(r.clock_in_at),r=>fmtTime(r.clock_out_at),r=>r.worked_hours??'—','status']);
+    table('records-body',own,[r=>`${r.shiftName} (${r.shiftDate}) · ${r.id}`,r=>fmtTime(r.clockInAt),r=>fmtTime(r.clockOutAt),r=>r.workedHours??'—','status']);
     const requestList=$('own-requests');requestList.replaceChildren();
     requestList.append(el('h3','Tình trạng các đề nghị chấm công'));
     if(!requests.length)requestList.append(el('p','Bạn chưa gửi đề nghị điều chỉnh nào.'));
-    for(const r of requests){requestList.append(el('p',`${r.full_name} · ${r.status} · ${r.reason} · ${fmtTime(r.requested_at)}`,'audit'));}
+    for(const r of requests){requestList.append(el('p',`${r.fullName} · ${r.status} · ${r.reason} · ${fmtTime(r.requestedAt)}`,'audit'));}
     const log=$('audit-log');log.replaceChildren();log.append(el('h3','Nhật ký chấm công'));
     if(!audit.length)log.append(el('p','Chưa có hoạt động chấm công được ghi nhận.'));
-    for(const e of audit.slice(0,30))log.append(el('p',`${fmtTime(e.occurred_at)} · ${e.action} · ${e.reason||'—'}`,'audit'));
+    for(const e of audit.slice(0,30))log.append(el('p',`${fmtTime(e.occurredAt)} · ${e.action} · ${e.reason||'—'}`,'audit'));
     if(me.role==='admin'){
       const [users,shortages,pending,punches,anomalies]=await Promise.all([
         api('/api/reports/users?periodId='+encodeURIComponent(currentPeriod)),
@@ -104,7 +105,7 @@
       const punchBox=$('pending-punches');punchBox.replaceChildren();
       if(!punches.length)punchBox.append(el('p','Không có lượt chấm công nào đang chờ xác nhận.'));
       for(const p of punches){const box=el('div',null,'request');
-        box.append(el('p',`${p.full_name} · ${p.shift_name} · ${fmtTime(p.clock_in_at)} → ${fmtTime(p.clock_out_at)}`));
+        box.append(el('p',`${p.fullName} · ${p.shiftName} · ${fmtTime(p.clockInAt)} → ${fmtTime(p.clockOutAt)}`));
         const wrap=el('div',null,'toolbar'),reason=el('input');reason.setAttribute('aria-label','Lý do xác nhận giờ công');reason.placeholder='Lý do xác nhận giờ công';
         const button=el('button','Xác nhận giờ công');
         button.onclick=()=>btn(button,async()=>{if(reason.value.trim().length<5)throw Error('Vui lòng nhập lý do có ít nhất 5 ký tự.');
@@ -114,9 +115,9 @@
       const pendingBox=$('pending-requests');pendingBox.replaceChildren();
       if(!pending.length)pendingBox.append(el('p','Không có đề nghị điều chỉnh đang chờ duyệt.'));
       for(const r of pending){const section=el('section',null,'request');
-        section.append(el('p',`${r.full_name} · ${r.reason}`),
-          el('p',`Đề xuất: ${fmtTime(r.proposed_in_at)} → ${fmtTime(r.proposed_out_at)}, nghỉ ${r.proposed_break_minutes} phút`),
-          el('p',`Công gốc: ${r.before_json||'Chưa có lượt công'}`));
+        section.append(el('p',`${r.fullName} · ${r.reason}`),
+          el('p',`Đề xuất: ${fmtTime(r.proposedInAt)} → ${fmtTime(r.proposedOutAt)}, nghỉ ${r.proposedBreakMinutes} phút`),
+          el('p',`Công gốc: ${r.beforeJson||'Chưa có lượt công'}`));
         const controls=el('div',null,'toolbar');const reason=el('input');reason.placeholder='Nhập lý do xét duyệt (ít nhất 5 ký tự)';
         reason.setAttribute('aria-label','Lý do duyệt hoặc từ chối');
         const approve=el('button','Duyệt');const reject=el('button','Từ chối','danger');
@@ -133,8 +134,17 @@
     await refreshAll();
   });}
   function on(id,event,handler){$(id).addEventListener(event,handler);}
+  function showLoginPassword(visible) {
+    $('login-password').type=visible?'text':'password';
+    $('password-toggle').setAttribute('aria-label',visible?'Ẩn mật khẩu':'Hiện mật khẩu');
+    $('password-toggle').toggleAttribute('data-revealed',visible);
+  }
+  on('password-toggle','click',()=>showLoginPassword($('login-password').type==='password'));
+  on('login-form','reset',()=>showLoginPassword(false));
   on('login-form','submit',event=>{
-    event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');
+    event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button[type=submit]');
+    if(button.disabled)return;
+    showLoginPassword(false);
     btn(button,async()=>{
       $('login-message').textContent='';
       const data=Object.fromEntries(new FormData(form));
@@ -148,12 +158,12 @@
   });
   async function initSession(){
     me=await api('/api/attendance/me');
-    $('user-info').textContent=`${me.full_name} · ${me.role==='admin'?'Quản trị viên':'Nhân viên'}`;
+    $('user-info').textContent=`${me.fullName} · ${me.role==='admin'?'Quản trị viên':'Nhân viên'}`;
     $('manager').hidden=me.role!=='admin';
     $('login-view').hidden=true;$('app-view').hidden=false;
     await refreshAll();
   }
-  on('logout-btn','click',()=>{token='';me=null;sessionStorage.removeItem('attendance_jwt');$('app-view').hidden=true;$('login-view').hidden=false;});
+  on('logout-btn','click',()=>btn($('logout-btn'),async()=>{try{await api('/api/auth/logout',{method:'POST'});}finally{clearSession();}}));
   on('period-select','change',()=>btn($('refresh-btn'),refreshAll));
   on('refresh-btn','click',()=>btn($('refresh-btn'),refreshAll));
   on('checkin-btn','click',()=>btn($('checkin-btn'),async()=>{

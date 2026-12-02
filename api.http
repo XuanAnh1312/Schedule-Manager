@@ -1,5 +1,5 @@
 ### 1. Đăng nhập để lấy Token
-POST http://localhost:8081/api/auth/login
+POST http://localhost:8080/api/auth/login
 Content-Type: application/json
 
 {
@@ -8,12 +8,12 @@ Content-Type: application/json
 }
 
 ### 2. Lấy danh sách Level
-GET http://localhost:8081/api/levels
-Authorization: Bearer eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJ1c3JfYWRtaW5fMDAxIiwidXNlcm5hbWUiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5MjE2Mzk4NywiZXhwIjoxNzkyMjUwMzg3fQ.G_ig6Am9J5t_hgn6XCpl3kijcNwz9_HqvUtg5oFrsDsJ8hd8gRv6Rxps8-j_9rsM8CcrpS4WF0d8vuZN6HAe0w
+GET http://localhost:8080/api/levels
+Authorization: Bearer {{token}}
 
 ### ── Issue #5: Kỳ đăng ký, thời gian rảnh, quy tắc ──────────────────────────
 # Dán token lấy từ request 1 (không commit token thật). Nhân viên đăng nhập bằng tài khoản role "user".
-@base = http://localhost:8081
+@base = http://localhost:8080
 @token = <dán-token-vào-đây>
 @periodId = <id-kỳ-trả-về-khi-tạo>
 

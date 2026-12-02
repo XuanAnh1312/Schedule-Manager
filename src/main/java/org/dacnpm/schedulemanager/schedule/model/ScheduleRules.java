@@ -70,11 +70,26 @@ public record ScheduleRules(
         if (employeeLevelId.equals(requiredLevelId)) {
             return true;
         }
+        int requiredRank = standardLevelRank(requiredLevelId);
+        if (requiredRank >= 0) {
+            return standardLevelRank(employeeLevelId) > requiredRank;
+        }
         if (!substitutions.getOrDefault(employeeLevelId, Set.of()).contains(requiredLevelId)) {
             return false;
         }
         Integer employeeOrder = levelOrder.get(employeeLevelId);
         Integer requiredOrder = levelOrder.get(requiredLevelId);
         return employeeOrder == null || requiredOrder == null || employeeOrder > requiredOrder;
+    }
+
+    public static int standardLevelRank(String id) {
+        if (id == null) return -1;
+        return switch (id) {
+            case "lvl1" -> 1;
+            case "lvl2" -> 2;
+            case "lvl3" -> 3;
+            case "lvl4" -> 4;
+            default -> -1;
+        };
     }
 }

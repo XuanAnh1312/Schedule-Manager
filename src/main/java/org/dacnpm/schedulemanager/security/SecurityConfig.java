@@ -21,7 +21,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * <p>Public endpoints (no token required):
  * <ul>
  *   <li>POST /api/auth/login</li>
- *   <li>POST /api/auth/logout — client-side token discard only</li>
+ *   <li>POST /api/auth/logout — persistent token revocation</li>
  *   <li>GET  /api/health</li>
  *   <li>GET  /api/health/database</li>
  * </ul>
@@ -64,7 +64,9 @@ public class SecurityConfig {
             // Disable CSRF — stateless JWT API, no session cookies.
             .csrf(AbstractHttpConfigurer::disable)
             // The attendance panel is embedded by the workspace on the same origin.
-            .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
+            .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin())
+                .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"))
+                .httpStrictTransportSecurity(hsts -> hsts.maxAgeInSeconds(31536000).includeSubDomains(true)))
 
             // Stateless: never create or use HttpSession.
             .sessionManagement(session ->
@@ -75,14 +77,14 @@ public class SecurityConfig {
                 .authenticationEntryPoint((request, response, authException) -> {
                     response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
                     response.setContentType("application/json");
-                    response.getWriter().write("{\"error\":\"Unauthorized\"}");
+                    response.getWriter().write("{\"code\":\"UNAUTHORIZED\",\"error\":\"Unauthorized\",\"details\":[]}");
                 })
                 // Đã đăng nhập nhưng không đủ quyền: trả 403 trực tiếp. Nếu để mặc định, Spring chuyển sang /error,
                 // lượt chuyển đó không chạy lại JWT filter nên bị coi là chưa đăng nhập và trả nhầm 401.
                 .accessDeniedHandler((request, response, deniedException) -> {
                     response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
                     response.setContentType("application/json");
-                    response.getWriter().write("{\"error\":\"Forbidden\"}");
+                    response.getWriter().write("{\"code\":\"FORBIDDEN\",\"error\":\"Forbidden\",\"details\":[]}");
                 })
             )
 
@@ -92,6 +94,9 @@ public class SecurityConfig {
                 // Public: auth endpoints
                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/logout").permitAll()
+                // Accounts are issued by Admin; there is no self-registration flow.
+                .requestMatchers("/api/auth/register", "/api/auth/signup", "/api/register", "/api/signup").denyAll()
+                .requestMatchers("/api/workspace/**", "/api/audit", "/api/audit/**").hasRole("ADMIN")
                 // Public: health checks
                 .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/health/database").permitAll()

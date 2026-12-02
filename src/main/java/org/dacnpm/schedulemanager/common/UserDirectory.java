@@ -33,6 +33,17 @@ public class UserDirectory {
                         rs.getString("role"), rs.getString("status")), id).stream().findFirst();
     }
 
+    public List<Employee> activeEmployeesForShift(String shiftId) {
+        return jdbc.query("""
+            SELECT u.id,u.full_name,u.level_id,u.role,u.status FROM users u
+            JOIN shifts s ON s.id=?
+            WHERE u.role='user' AND u.status='active'
+            AND (NOT EXISTS(SELECT 1 FROM period_applicable_users pa WHERE pa.period_id=s.period_id)
+                 OR EXISTS(SELECT 1 FROM period_applicable_users pa WHERE pa.period_id=s.period_id AND pa.user_id=u.id))
+            ORDER BY u.full_name
+            """,(rs,i)->new Employee(rs.getString("id"),rs.getString("full_name"),rs.getString("level_id"),rs.getString("role"),rs.getString("status")),shiftId);
+    }
+
     public List<Employee> activeEmployees() {
         return jdbc.query("""
                 SELECT id, full_name, level_id, role, status FROM users

@@ -192,6 +192,9 @@ public class AssignmentValidator {
      * (nút "Cả ngày" của giao diện lưu 00:00-23:59).
      */
     static boolean coversShift(UserAvailability availability, ShiftInfo shift) {
+        if (availability.selectedShiftIds() != null) {
+            return availability.selectedShiftIds().contains(shift.id());
+        }
         int start = shift.startTime().getHour() * 60 + shift.startTime().getMinute();
         int end = start + (int) java.time.Duration.between(shift.startAt(), shift.endAt()).toMinutes();
 

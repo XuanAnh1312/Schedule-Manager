@@ -47,7 +47,10 @@ public class PlanService {
      * @param replaceExisting true: phân công đã lưu của các ca này được thay thế (không tính giờ), engine xếp lại từ
      *                        đầu; false: giữ phân công đã lưu và chỉ điền phần còn thiếu
      */
-    public record PlanOptions(List<String> shiftIds, boolean replaceExisting) {
+    public record PlanOptions(List<String> shiftIds, boolean replaceExisting, boolean registrationWeek) {
+        public PlanOptions(List<String> shiftIds, boolean replaceExisting) {
+            this(shiftIds, replaceExisting, false);
+        }
         public PlanOptions {
             shiftIds = shiftIds == null ? List.of() : List.copyOf(new LinkedHashSet<>(shiftIds));
         }
@@ -210,7 +213,7 @@ public class PlanService {
             throw PlanException.periodNotReady("Chỉ chạy thử khi kỳ đang mở (open) hoặc đã khóa (locked); kỳ đang "
                     + status + ".");
         }
-        ScheduleData d = data.load(periodId)
+        ScheduleData d = (opts.registrationWeek() ? data.loadForRegistrationPreview(periodId) : data.load(periodId))
                 .orElseThrow(() -> PlanException.notFound("Không tìm thấy kỳ " + periodId + "."));
 
         // Mặc định chỉ phân các ca chưa công bố. Chỉ định rõ ca đã công bố là lập phiên bản mới cho chúng: khi công bố,

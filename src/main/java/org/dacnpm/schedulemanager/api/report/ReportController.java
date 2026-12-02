@@ -38,7 +38,7 @@ public class ReportController {
                                          @RequestParam(required=false) String userId){
         var rows=service.userHours(caller.getName(),periodId,userId);
         boolean xlsx="xlsx".equalsIgnoreCase(format);
-        if(!xlsx&&!"csv".equalsIgnoreCase(format))return ResponseEntity.badRequest().build();
+        if(!xlsx&&!"csv".equalsIgnoreCase(format))throw org.dacnpm.schedulemanager.common.ApiException.badRequest("INVALID_FORMAT","Định dạng xuất phải là csv hoặc xlsx.");
         byte[] output=xlsx?service.xlsx(rows):service.csv(rows);
         return ResponseEntity.ok()
            .contentType(MediaType.parseMediaType(xlsx?

@@ -43,6 +43,14 @@ public class ShiftRepository {
             "cancelled_at", "cancelled_by", "cancel_reason", "period_id");
 
     private static final String SELECT_SHIFT = "SELECT " + String.join(", ", SHIFT_COLUMNS) + " FROM shifts ";
+    private static final String UPCOMING_REGISTRATION = """
+            FROM shifts s
+            JOIN registration_timetable_cells c ON c.shift_id = s.id AND c.period_id = s.period_id
+            JOIN periods p ON p.id = c.period_id
+            WHERE s.registration_pending = 1 AND s.cancelled_at IS NULL
+              AND p.status IN ('open', 'locked') AND (p.open_at IS NULL OR p.open_at <= ?)
+              AND (s.shift_date > ? OR (s.shift_date = ? AND s.start_time > CAST(? AS TIME)))
+            """;
 
     private final JdbcTemplate jdbc;
 
@@ -59,16 +67,57 @@ public class ShiftRepository {
                             Map<String, Set<String>> certificates, Map<String, Set<String>> positions) {
     }
 
+    public record RegistrationCandidate(String id, String periodId, String periodName, String name,
+                                        LocalDate date, LocalTime startTime, LocalTime endTime, int required) {}
+
     public void insert(String id, ShiftRequest r, boolean emergency, String seriesId) {
+        insert(id, r, emergency, seriesId, false);
+    }
+
+    public void insertRegistrationCandidate(String id, ShiftRequest request) {
+        insert(id, request, false, null, true);
+    }
+
+    private void insert(String id, ShiftRequest r, boolean emergency, String seriesId, boolean registrationPending) {
         jdbc.update("""
                 INSERT INTO shifts (id, name, shift_date, start_time, end_time, assignment_mode, total_required, note,
                                     status, break_minutes, version, location_id, min_required, max_allowed,
-                                    is_emergency, series_id,period_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'not_scheduled', ?, 1, ?, ?, ?, ?, ?,?)
+                                    is_emergency, series_id, period_id, registration_pending)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'not_scheduled', ?, 1, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 id, r.name().trim(), r.date(), r.startTime(), r.endTime(), r.mode(), r.totalRequired(), r.note(),
-                r.breakMinutes(), r.locationId(), r.minRequired(), r.maxAllowed(), emergency, seriesId,r.periodId());
+                r.breakMinutes(), r.locationId(), r.minRequired(), r.maxAllowed(), emergency, seriesId,
+                r.periodId(), registrationPending);
         writeChildren(id, r);
+    }
+
+    public List<RegistrationCandidate> registrationCandidates(LocalDateTime localNow, LocalDateTime utcNow) {
+        return jdbc.query("""
+                SELECT s.id, s.period_id, p.name AS period_name, s.name, s.shift_date, s.start_time, s.end_time,
+                       s.total_required
+                """ + UPCOMING_REGISTRATION + " ORDER BY s.shift_date, s.start_time, p.name, s.id",
+                (rs, i) -> new RegistrationCandidate(rs.getString("id"), rs.getString("period_id"),
+                        rs.getString("period_name"), rs.getString("name"), rs.getObject("shift_date", LocalDate.class),
+                        rs.getObject("start_time", LocalTime.class), rs.getObject("end_time", LocalTime.class),
+                        rs.getInt("total_required")),
+                utcNow, localNow.toLocalDate(), localNow.toLocalDate(), localNow.toLocalTime());
+    }
+
+    public boolean activateRegistrationCandidate(String id, LocalDateTime localNow, LocalDateTime utcNow) {
+        return jdbc.update("""
+                UPDATE s SET registration_pending = 0, version = s.version + 1, updated_at = SYSUTCDATETIME()
+                """ + UPCOMING_REGISTRATION + " AND s.id = ?",
+                utcNow, localNow.toLocalDate(), localNow.toLocalDate(), localNow.toLocalTime(), id) == 1;
+    }
+
+    public List<String> activateRegistrationWeek(String periodId, LocalDate from, LocalDate to,
+                                                LocalDateTime localNow, LocalDateTime utcNow) {
+        return jdbc.queryForList("""
+                UPDATE s SET registration_pending = 0, version = s.version + 1, updated_at = SYSUTCDATETIME()
+                OUTPUT inserted.id
+                """ + UPCOMING_REGISTRATION + " AND s.period_id = ? AND s.shift_date BETWEEN ? AND ?",
+                String.class, utcNow, localNow.toLocalDate(), localNow.toLocalDate(), localNow.toLocalTime(),
+                periodId, from, to);
     }
 
     /** Cập nhật có điều kiện theo version; false nếu version đã đổi, ca không tồn tại hoặc đã hủy. */
@@ -128,12 +177,13 @@ public class ShiftRepository {
     }
 
     public Optional<ShiftDetail> findById(String id) {
-        List<Header> headers = jdbc.query(SELECT_SHIFT + " WHERE id = ?", (rs, n) -> header(rs), id);
+        List<Header> headers = jdbc.query(SELECT_SHIFT + " WHERE id = ? AND registration_pending = 0",
+                (rs, n) -> header(rs), id);
         return assemble(headers).stream().findFirst();
     }
 
     public List<ShiftDetail> search(LocalDate from, LocalDate to, String locationId, boolean includeCancelled) {
-        StringBuilder sql = new StringBuilder(SELECT_SHIFT).append(" WHERE shift_date BETWEEN ? AND ?");
+        StringBuilder sql = new StringBuilder(SELECT_SHIFT).append(" WHERE shift_date BETWEEN ? AND ? AND registration_pending = 0");
         List<Object> args = new ArrayList<>(List.of(from, to));
         if (locationId != null && !locationId.isBlank()) {
             sql.append(" AND location_id = ?");
@@ -293,5 +343,9 @@ public class ShiftRepository {
 
     private static String placeholders(int n) {
         return String.join(", ", java.util.Collections.nCopies(n, "?"));
+    }
+    public boolean hasRegistrationCell(String shiftId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM registration_timetable_cells WHERE shift_id=?",
+                Integer.class, shiftId) > 0;
     }
 }

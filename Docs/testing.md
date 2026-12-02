@@ -2,7 +2,7 @@
 
 ## Bản tích hợp mốc A
 
-Ứng dụng chính hiện dùng `workspace.html` và API cùng origin. Xem [kết quả sửa lỗi và kiểm thử tích hợp](../HUONG_DAN/BAO_CAO_KHAC_PHUC_KIEM_THU.md).
+Ứng dụng chính hiện dùng `workspace.html` và API cùng origin.
 
 - `mvn test`: unit/controller và kiểm tra wiring.
 - `IntegratedMocAIT`: kiểm tra SQL Server thật, bật có chủ đích trên database test riêng.

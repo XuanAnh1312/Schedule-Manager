@@ -1,6 +1,6 @@
 # Baseline tích hợp task 3.2–3.5 (mốc A)
 
-> Cập nhật 04/11/2026: bản hoàn thiện hiện tại đã tiếp nhận V18 (tổ chức, quản lý trực tiếp, lưu trữ/version hồ sơ). Version tiếp theo là V19. Các hướng dẫn "version tiếp theo V18" bên dưới là ghi nhận tại thời điểm baseline cũ. Quyết định hiện hành và bằng chứng nằm ở [báo cáo bàn giao](../HUONG_DAN/BAO_CAO_BAN_GIAO_MOC_A_VA_KE_HOACH_MOC_B.md).
+> Cập nhật 04/11/2026: bản hoàn thiện hiện tại đã tiếp nhận V18 (tổ chức, quản lý trực tiếp, lưu trữ/version hồ sơ). Version tiếp theo là V19. Các hướng dẫn "version tiếp theo V18" bên dưới là ghi nhận tại thời điểm baseline cũ.
 
 **Baseline code đã push:** `integration/moc-a-completion` — commit `6a0df73870baee7ab4ad9a16df151d9debae4c2b` (`fix v1.1 lần 1 khoảng 50%`). Tài liệu này chốt hợp đồng để các nhánh thành viên tiếp tục sửa mà không tự tạo schema/API cạnh tranh. Commit tài liệu baseline này là phần bổ sung cho commit code trên.
 
@@ -86,4 +86,4 @@ Danh sách dưới đây đã có trong commit đã push `6a0df73`, nên không 
 
 ## 9. Quy tắc làm việc từ baseline này
 
-Baseline lịch sử của các nhánh thành viên là `integration/moc-a-completion` commit `6a0df73`. Khi tiếp tục phát triển, lấy bản tích hợp hiện hành và đối chiếu phân công cùng việc còn lại trong `task_v1.1.md`, mục 3.6, và [báo cáo bàn giao](../HUONG_DAN/BAO_CAO_BAN_GIAO_MOC_A_VA_KE_HOACH_MOC_B.md); các file review cũ đã được dọn theo yêu cầu ngày 05/11/2026. V18 đã được tích hợp, migration kế tiếp là V19 và do Anh điều phối. Nếu phát hiện bất đồng hợp đồng, mở commit sửa tài liệu trước hoặc cùng commit code; không tự đổi schema giữa chừng, không force push.
+Baseline lịch sử của các nhánh thành viên là `integration/moc-a-completion` commit `6a0df73`. Khi tiếp tục phát triển, lấy bản tích hợp hiện hành và đối chiếu phân công cùng việc còn lại trong `task_v1.1.md`, mục 3.6; các file review cũ đã được dọn theo yêu cầu ngày 05/11/2026. V18 đã được tích hợp, migration kế tiếp là V19 và do Anh điều phối. Nếu phát hiện bất đồng hợp đồng, mở commit sửa tài liệu trước hoặc cùng commit code; không tự đổi schema giữa chừng, không force push.

@@ -119,7 +119,7 @@ Mỗi thành viên chịu trách nhiệm sửa lỗi và test cho module mình; 
 
 **Đánh giá hiện tại: khoảng 93% theo tiêu chí nghiệm thu** — 13/14 AC có bằng chứng đạt, còn AC-09 chưa đóng hoàn toàn. Đây là tỷ lệ số tiêu chí đã nghiệm thu (13 ÷ 14, làm tròn), không phải tỷ lệ dòng code hay cam kết hệ thống đã hoàn thiện 100%.
 
-Đã chạy trên bản tích hợp: **355 Java test đạt, không failure/error/skip; 20 nhóm HTTP đạt; browser Admin/Employee, responsive, refresh/logout/login và trình duyệt độc lập đạt; frontend proxy và backup/restore SQL Server đạt**. Các sửa bổ sung gồm auth/đổi mật khẩu, hồ sơ/tổ chức/Level/audit, chấm công theo `period_id`, scope báo cáo, xử lý tranh khóa 409 và script chạy Windows. Chi tiết chức năng, ưu/khuyết điểm và kế hoạch B: [báo cáo bàn giao](HUONG_DAN/BAO_CAO_BAN_GIAO_MOC_A_VA_KE_HOACH_MOC_B.md); kết quả đợt sửa mới nhất: [báo cáo khắc phục](HUONG_DAN/BAO_CAO_KHAC_PHUC_KIEM_THU.md).
+Đã chạy trên bản tích hợp: **355 Java test đạt, không failure/error/skip; 20 nhóm HTTP đạt; browser Admin/Employee, responsive, refresh/logout/login và trình duyệt độc lập đạt; frontend proxy và backup/restore SQL Server đạt**. Các sửa bổ sung gồm auth/đổi mật khẩu, hồ sơ/tổ chức/Level/audit, chấm công theo `period_id`, scope báo cáo, xử lý tranh khóa 409 và script chạy Windows.
 
 | Mã việc còn lại | Chủ trì/phối hợp | Việc cần thực hiện | Điều kiện đóng |
 |---|---|---|---|
@@ -127,7 +127,7 @@ Mỗi thành viên chịu trách nhiệm sửa lỗi và test cho module mình; 
 | MA-R02 — chốt hồ sơ nghiệm thu | Anh + Bình; senior xác nhận | Sau MA-R01, cập nhật ma trận AC-01…14, báo cáo và JSON evidence; đối chiếu đúng bản mã/manifest, không lấy log cũ chứng nhận bản mới. | Đủ bằng chứng toàn bộ AC, không còn lỗi chặn vận hành; mới đánh dấu mốc A hoàn tất 100%. |
 | MA-R03 — dọn review (đã hoàn tất 05/11/2026) | Anh | Theo yêu cầu cập nhật của người dùng, đã xóa các file review trong repo sau khi chuyển trạng thái và việc còn lại vào mục 3.6 này; giữ `task_v1.1.md`, hướng dẫn chạy, báo cáo bàn giao và evidence cần thiết. | Đã xóa review và cập nhật tham chiếu; không xóa task, dữ liệu, fixture, backup hay mã nguồn. MA-R01/MA-R02 vẫn chưa đóng. |
 
-**Cập nhật khắc phục kiểm thử 15/11/2026:** xử lý BUG-01…BUG-14 và OBS-01…OBS-04 theo [báo cáo khắc phục](HUONG_DAN/BAO_CAO_KHAC_PHUC_KIEM_THU.md). V19 bổ sung thu hồi token khi logout và vô hiệu hóa mọi phiên cũ sau đổi mật khẩu. Kết quả kiểm thử đợt này được ghi riêng, không dùng số liệu cũ để chứng nhận mã mới. AC-09/MA-R01 và MA-R02 vẫn cần nghiệm thu Windows Display Scale thật.
+**Cập nhật khắc phục kiểm thử 15/11/2026:** xử lý BUG-01…BUG-14 và OBS-01…OBS-04. V19 bổ sung thu hồi token khi logout và vô hiệu hóa mọi phiên cũ sau đổi mật khẩu. Kết quả kiểm thử đợt này được ghi riêng, không dùng số liệu cũ để chứng nhận mã mới. AC-09/MA-R01 và MA-R02 vẫn cần nghiệm thu Windows Display Scale thật.
 
 **Giới hạn đã ghi nhận để senior tiếp tục xử lý:** engine heuristic chưa chứng minh tối ưu toàn cục; V1 dùng Admin/Employee, chưa có ma trận role/scope mở rộng; workspace còn tập trung JS và chấm công dùng iframe; chưa có dashboard retry/dead-letter cho outbox. Chưa nghiệm thu load/HA hoặc triển khai HTTPS/secret manager/backup ngoài máy cho production. Những nội dung này cần được chốt theo phạm vi vận hành/mốc B, không được báo là đã triển khai đầy đủ.
 

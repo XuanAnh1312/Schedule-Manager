@@ -6,7 +6,7 @@
 2. Điền `.env` trên máy chạy server. Không ghi đè file đang có bằng file mẫu.
 3. Chạy `HUONG_DAN\CHAY_HE_THONG.bat`, rồi truy cập http://localhost:8080.
 
-Admin khởi tạo ở database mới là `admin` / `Admin@123`; cần đổi mật khẩu trước khi triển khai. Nhân viên phải dùng tài khoản Admin cấp, không tự đăng ký. Các tài khoản dữ liệu thử được mô tả trong [hướng dẫn tài khoản](../HUONG_DAN/TAI_KHOAN_NHAN_VIEN_TEST.md).
+Admin khởi tạo ở database mới là `admin` / `Admin@123`; cần đổi mật khẩu trước khi triển khai. Nhân viên phải dùng tài khoản Admin cấp, không tự đăng ký.
 
 `demo.html` là demo cũ dùng localStorage, không phải hệ thống chính. Không chạy máy chủ tĩnh ở gốc repo để phục vụ hệ thống thật.
 

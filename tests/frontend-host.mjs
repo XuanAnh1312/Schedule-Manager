@@ -10,7 +10,7 @@ try{playwright=require('playwright');}catch{playwright=require('../.local-test/n
 const port=8083,base=`http://127.0.0.1:${port}`;
 const existing=process.argv.includes('--existing');
 if(!existing){try{await fetch(base);throw Error('Frontend QA port 8083 is already in use');}catch(error){if(!error.cause)throw error;}}
-const host=existing?null:spawn(process.execPath,[fileURLToPath(new URL('../HUONG_DAN/frontend-server.mjs',import.meta.url))],{env:{...process.env,FRONTEND_PORT:String(port),BACKEND_URL:fixture.base},stdio:'pipe',windowsHide:true});
+const host=existing?null:spawn(process.execPath,[fileURLToPath(new URL('./frontend-server.mjs',import.meta.url))],{env:{...process.env,FRONTEND_PORT:String(port),BACKEND_URL:fixture.base},stdio:'pipe',windowsHide:true});
 let browser;const proof=[];
 try{
   const deadline=Date.now()+15000;

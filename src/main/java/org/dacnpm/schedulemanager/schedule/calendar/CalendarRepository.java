@@ -40,6 +40,11 @@ public class CalendarRepository {
         return new java.util.HashSet<>(jdbc.queryForList("SELECT id FROM users WHERE group_id=?",String.class,groupId));
     }
 
+    public java.util.Set<String> archivedPeriodIds() {
+        return new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT id FROM periods WHERE status = 'archived'", String.class));
+    }
+
     public Optional<Period> period(String periodId) {
         return jdbc.query("SELECT id, name, start_date, end_date FROM periods WHERE id = ?",
                 (rs, n) -> new Period(rs.getString("id"), rs.getString("name"),
@@ -81,7 +86,8 @@ public class CalendarRepository {
                         FROM schedule_plans p
                         JOIN periods pr ON pr.id = p.period_id
                         LEFT JOIN schedule_acknowledgements k ON k.plan_id = p.id AND k.user_id = ?
-                        WHERE p.status = 'published' AND pr.start_date <= ? AND pr.end_date >= ?
+                        WHERE p.status = 'published' AND pr.status <> 'archived'
+                          AND pr.start_date <= ? AND pr.end_date >= ?
                           AND EXISTS (SELECT 1 FROM plan_assignments pa WHERE pa.plan_id = p.id AND pa.user_id = ?)
                         ORDER BY p.published_at DESC
                         """,

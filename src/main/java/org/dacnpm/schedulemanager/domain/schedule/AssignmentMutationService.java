@@ -22,6 +22,12 @@ public interface AssignmentMutationService {
     /** Chuyển phân công sang người khác nếu hiện vẫn do {@code expectedUserId} giữ. */
     void reassign(String assignmentId, String expectedUserId, String newUserId, String actorId, String reason);
 
+    /** Chuyển một ca đã được người nhận xác nhận. */
+    default void reassignAcceptedTransfer(String assignmentId, String expectedUserId, String newUserId,
+                                          String actorId, String reason) {
+        reassign(assignmentId, expectedUserId, newUserId, actorId, reason);
+    }
+
     /** Thêm người vào ca; trả về id phân công. */
     String addAssignment(String shiftId, String userId, String actorId, String reason);
 

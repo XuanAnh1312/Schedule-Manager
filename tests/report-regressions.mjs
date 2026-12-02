@@ -74,12 +74,12 @@ try{
  const ready=await call(`/api/schedule/plans/${plan.id}/readiness`,admin);assert.equal(ready.understaffed.length,0);
  await call(`/api/schedule/plans/${plan.id}/publish`,admin,'POST',{expectedVersion:plan.version,confirmUnderstaffed:false});
  const mine=await call(`/api/my/schedule?from=${p.startDate}&to=${p.endDate}`,a.token);const assignment=mine.shifts.find(s=>s.shiftId===shifts[0].id).assignmentId;
- const candidates=await call('/api/requests/cover-candidates?assignmentId='+assignment,a.token);assert.deepEqual(candidates.map(c=>c.userId),[b.id]);
+ const candidates=await call('/api/requests/cover-candidates?assignmentId='+assignment,a.token);assert.ok(candidates.some(c=>c.userId===b.id));assert.ok(!candidates.some(c=>c.userId===a.id));
  await call('/api/requests',b.token,'POST',{type:'cover',sourceAssignmentId:assignment,targetUserId:a.id,reason:'Không sở hữu ca'},403);
- ok('BUG-12/13: candidates are limited to period employees; using another employee assignment returns 403');
- await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});await uiLogin(a.username,password);await route('requests');await page.getByRole('button',{name:'Tạo yêu cầu đổi / thay ca',exact:true}).click();await page.locator('#editor[open]').waitFor();assert.ok(await page.locator('#editor select').inputValue());await page.locator('#editor-save').click();await page.locator('#editor [name=type]').waitFor();assert.equal(await page.locator('#editor [name=type]').inputValue(),'cover');assert.equal(await page.locator('#editor [name=type]').getAttribute('required'),'');await page.keyboard.press('Escape');
+ ok('Transfer candidates exclude the requester; using another employee assignment returns 403');
+ await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});await uiLogin(a.username,password);await route('requests');await page.getByRole('button',{name:'Tạo yêu cầu chuyển ca',exact:true}).click();await page.locator('#editor[open]').waitFor();assert.ok(await page.locator('#editor select').inputValue());await page.locator('#editor-save').click();const target=page.locator('#editor [name=targetUserId]');await target.waitFor();assert.equal(await target.getAttribute('required'),'');await target.selectOption(b.id);assert.equal(await target.inputValue(),b.id);await page.keyboard.press('Escape');
  assert.equal(await page.locator(removedRoutes).count(),0);
- ok('BUG-02/05: required selects have defaults and request type is required');
+ ok('Transfer dialog allows choosing a colleague');
  const validationPeriod=await call('/api/periods',admin,'POST',{name:prefix+' validation',cycle:'weekly',startDate:date(14),endDate:date(16),autoLock:false,requiredDaysOfWeek:[0,1,2,3,4,5,6],applicableUserIds:[a.id]},201);
  await call(`/api/periods/${validationPeriod.id}/open`,admin,'POST',{version:validationPeriod.version});
  await route('availability');await page.locator('#content [name=period]').selectOption(validationPeriod.id);await page.locator('#content[aria-busy=false]').waitFor();

@@ -39,6 +39,14 @@ public class OfficialScheduleRepository {
         this.jdbc = jdbc;
     }
 
+    public record TransferEmployee(String levelId, boolean active) {}
+
+    public Optional<TransferEmployee> transferEmployee(String userId) {
+        return jdbc.query("SELECT level_id, status FROM users WHERE id = ? AND role = 'user'",
+                (rs, n) -> new TransferEmployee(rs.getString("level_id"), "active".equals(rs.getString("status"))),
+                userId).stream().findFirst();
+    }
+
     public Optional<OfficialAssignment> find(String assignmentId) {
         return jdbc.query(SELECT + " WHERE a.id = ?", (rs, n) -> map(rs), assignmentId).stream().findFirst();
     }

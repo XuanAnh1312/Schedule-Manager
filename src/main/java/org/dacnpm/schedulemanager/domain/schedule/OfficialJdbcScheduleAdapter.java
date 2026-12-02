@@ -42,6 +42,10 @@ public class OfficialJdbcScheduleAdapter extends InterimJdbcScheduleAdapter {
         run(() -> schedule.reassign(id, expected, next, actor, reason, null, false));
     }
     @Override
+    public void reassignAcceptedTransfer(String id, String expected, String next, String actor, String reason) {
+        run(() -> schedule.reassignAcceptedTransfer(id, expected, next, actor, reason));
+    }
+    @Override
     public String addAssignment(String shiftId, String userId, String actor, String reason) {
         return translated(() -> schedule.addAssignment(shiftId, userId, actor, reason, null, false).assignmentId());
     }

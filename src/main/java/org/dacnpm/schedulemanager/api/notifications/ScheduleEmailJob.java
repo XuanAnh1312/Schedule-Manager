@@ -1,11 +1,22 @@
 package org.dacnpm.schedulemanager.api.notifications;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+
 import org.dacnpm.schedulemanager.domain.events.DomainEvent;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -13,9 +24,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
-import java.time.*;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
 
 @Component
 @Profile("sqlserver")
@@ -35,12 +43,12 @@ public class ScheduleEmailJob {
         this.clock = clock;
     }
 
-    @Scheduled(cron="0 0 5 * * *", zone="Asia/Ho_Chi_Minh")
+    @Scheduled(cron="0 30 11 * * *", zone="Asia/Ho_Chi_Minh")
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void daily() {
         var now = ZonedDateTime.now(clock.withZone(VN));
-        if (now.toLocalTime().isBefore(LocalTime.of(5, 0))) return;
+        if (now.toLocalTime().isBefore(LocalTime.of(11, 30))) return;
         LocalDate day = now.toLocalDate().plusDays(1);
         enqueue(day, "daily-" + day, "", new TreeSet<>(String.CASE_INSENSITIVE_ORDER));
     }

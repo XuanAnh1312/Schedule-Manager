@@ -142,9 +142,9 @@
     dialog.showModal();
   }
   $('editor-cancel').onclick=()=>$('editor').close();
-  function periodPicker(parent,onChange){
+  function periodPicker(parent,onChange,periods=state.periods){
     const bar=el('div',null,'toolbar');
-    const picker=field({key:'period',label:'Kỳ làm việc',options:state.periods.map(p=>[p.id,p.name+' · '+text(p.status)]),required:true},{period:state.periodId});
+    const picker=field({key:'period',label:'Kỳ làm việc',options:periods.map(p=>[p.id,p.name+' · '+text(p.status)]),required:true},{period:state.periodId});
     picker.input.onchange=()=>{
       if(!canLeaveScreen()){
         picker.input.value=state.periodId;
@@ -162,19 +162,35 @@
   const employees = () => state.employees.filter(e=>e.status!=='inactive').map(e=>[e.id,e.fullName+' · '+e.employeeCode]);
   const periodFields = [
     {key:'name',label:'Tên kỳ',required:true},{key:'cycle',label:'Chu kỳ',options:[['weekly','Tuần'],['monthly','Tháng'],['yearly','Năm']],required:true},
-    {key:'startDate',label:'Ngày bắt đầu',type:'date',required:true},{key:'endDate',label:'Ngày kết thúc',type:'date',required:true},
+    {key:'startDate',label:'Ngày bắt đầu',type:'date',required:true},
     {key:'openAt',label:'Mở đăng ký lúc',type:'datetime-local'},{key:'deadline',label:'Hạn đăng ký',type:'datetime-local'},
     {key:'autoLock',label:'Tự động khóa khi hết hạn',type:'checkbox',value:true},{key:'allowReopenByAdmin',label:'Cho phép mở lại có kiểm soát',type:'checkbox',value:true},
     {key:'requiredDaysOfWeek',label:'Ngày cần đăng ký',required:true,multiple:true,checkboxes:true,help:'Tích chọn một hoặc nhiều ngày trong tuần.',options:[[1,'Thứ hai'],[2,'Thứ ba'],[3,'Thứ tư'],[4,'Thứ năm'],[5,'Thứ sáu'],[6,'Thứ bảy'],[0,'Chủ nhật']]},
     {key:'exemptDates',label:'Ngày miễn đăng ký',help:'Các ngày YYYY-MM-DD, cách nhau bằng dấu phẩy'},{key:'closedDates',label:'Ngày đóng',help:'Các ngày YYYY-MM-DD, cách nhau bằng dấu phẩy'},
     {key:'applicableUserIds',label:'Nhân viên áp dụng',multiple:true,options:[]}];
   const split = value => (value||'').split(',').map(v=>v.trim()).filter(Boolean);
+  const periodCycleDays={weekly:7,monthly:30,yearly:365};
   function editPeriod(p={},defaults=null){const defs=periodFields.map(f=>f.key==='applicableUserIds'?{...f,options:employees(),help:'Không chọn: áp dụng mọi nhân viên đang hoạt động.'}:f);
     const days=p.id?p.requiredDaysOfWeek:defaults?.days;
     edit(p.id?'Sửa kỳ làm việc':'Tạo kỳ làm việc',defs,{...p,exemptDates:(p.exemptDates||[]).join(','),closedDates:(p.closedDates||[]).join(','),requiredDaysOfWeek:(days||[]).map(String)},async v=>{
+      v.endDate=datePlus(v.startDate,periodCycleDays[v.cycle]);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(v.endDate))throw new Error('Ngày kết thúc tính được phải nằm trong năm 9999 trở về trước.');
       v.requiredDaysOfWeek=v.requiredDaysOfWeek.map(Number);v.exemptDates=split(v.exemptDates);v.closedDates=split(v.closedDates);if(p.id)v.version=p.version;
       await api('/api/periods'+(p.id?'/'+p.id:''),p.id?'PUT':'POST',v);
     });
+    const {cycle,startDate}=$('editor-form').elements;
+    const endDateHint=el('small');
+    endDateHint.setAttribute('aria-live','polite');
+    startDate.closest('label').append(endDateHint);
+    const updateEndDateHint=()=>{
+      const days=periodCycleDays[cycle.value];
+      endDateHint.textContent=days&&startDate.value&&startDate.validity.valid
+        ?'Ngày kết thúc tự tính: '+weekDateFormat.format(new Date(datePlus(startDate.value,days)))
+        :'Ngày kết thúc được tính theo chu kỳ.';
+    };
+    cycle.addEventListener('change',updateEndDateHint);
+    startDate.addEventListener('input',updateEndDateHint);
+    updateEndDateHint();
   }
   const shiftTimeFields=[
     {key:'startTime',label:'Giờ bắt đầu',type:'time',required:true},
@@ -735,8 +751,13 @@
     preview.classList.add('roster-panel');
     const intake=panel('Tạo ca từ đăng ký');
     const root=panel('Ca đã tạo');
+    const activePeriods=state.periods.filter(period=>period.status!=='archived');
+    if(!activePeriods.some(period=>period.id===state.periodId)){
+      const next=activePeriods.find(period=>['open','locked'].includes(period.status))||activePeriods[0];
+      selectShiftPeriod(next?.id||'');
+    }
     const p=currentPeriod();
-    if(p)periodPicker(preview,selectShiftPeriod);
+    if(p)periodPicker(preview,selectShiftPeriod,activePeriods);
     else preview.hidden=true;
     const candidatePath='/api/schedule/shifts/registration-candidates';
     const selectedWeek=state.registrationPreview?.periodId===p?.id?state.registrationPreview?.weekStart:null;
@@ -969,8 +990,9 @@
   }
   async function requestsScreen(){const root=panel();const rows=await api('/api/requests?scope='+(admin()?'all':'mine'));
     if(!admin())root.append(button('Tạo yêu cầu chuyển ca',async()=>{const mine=await api(url('/api/my/schedule',{from:day(),to:new Date(Date.now()+90*86400000).toISOString().slice(0,10)}));
-      edit('Chọn ca cần chuyển',[{key:'assignmentId',label:'Ca của tôi',options:mine.shifts.map(s=>[s.assignmentId,s.name+' · '+s.date]),required:true}],{},async selected=>{const candidates=await api(url('/api/requests/cover-candidates',{assignmentId:selected.assignmentId})),eligible=candidates.filter(c=>c.eligible);
-        setTimeout(()=>edit('Gửi yêu cầu chuyển ca',[{key:'targetUserId',label:'Người nhận ca',options:eligible.map(c=>[c.userId,c.fullName||c.userName||c.userId]),required:true,help:eligible.length?'Chỉ hiển thị nhân viên đủ điều kiện nhận ca.':'Hiện không có nhân viên đủ điều kiện nhận ca này.'},{key:'reason',label:'Lý do',required:true}],{},v=>api('/api/requests','POST',{...v,type:'cover',sourceAssignmentId:selected.assignmentId})),0);
+      edit('Chọn ca cần chuyển',[{key:'assignmentId',label:'Ca của tôi',options:mine.shifts.map(s=>[s.assignmentId,s.name+' · '+s.date]),required:true}],{},async selected=>{const candidates=await api(url('/api/requests/cover-candidates',{assignmentId:selected.assignmentId}));
+        if(!candidates.length)throw new Error('Không có đồng nghiệp đang hoạt động để gửi yêu cầu.');
+        setTimeout(()=>edit('Gửi yêu cầu chuyển ca',[{key:'targetUserId',label:'Người nhận ca',options:[['','Chọn đồng nghiệp'],...candidates.map(c=>[c.userId,c.fullName||c.userName||c.userId])],required:true,help:'Hệ thống kiểm tra Level và điều kiện nhận ca khi đồng nghiệp đồng ý.'},{key:'reason',label:'Lý do',required:true}],{},v=>api('/api/requests','POST',{...v,type:'cover',sourceAssignmentId:selected.assignmentId})),0);
       },'Tiếp tục');},false));
     const decide=(r,action,needNote=false)=>edit(({approve:'Duyệt',reject:'Từ chối',accept:'Đồng ý',decline:'Từ chối',cancel:'Hủy'})[action]+' yêu cầu',[{key:'note',label:'Ghi chú / lý do',required:needNote}],{},v=>api('/api/requests/'+r.id+'/'+action,'POST',{...v,expectedVersion:r.version}));
     table(root,rows,[['Người gửi','requesterName'],['Người nhận','targetUserName'],['Ca',r=>r.sourceShift?.name||r.sourceShift?.shiftName],['Trạng thái','status'],['Lý do','reason']],r=>[

@@ -88,6 +88,9 @@ public class RegistrationWeekSchedule {
     public View view(String periodId, LocalDate requestedWeek) {
         if (requestedWeek != null) ShiftService.registrationWeekEnd(periodId, requestedWeek);
         var period = periods.findById(periodId).orElseThrow(() -> ApiException.notFound("kỳ đăng ký"));
+        if (period.status() == PeriodStatus.ARCHIVED) {
+            return new View(List.of(), null, null, List.of(), List.of(), false);
+        }
         List<LocalDate> weeks = timetable.createdDates(periodId).stream()
                 .map(date -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
                 .distinct().toList();

@@ -14,6 +14,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Profile("sqlserver")
 @Repository
@@ -37,6 +38,12 @@ public class ShiftRequestRepository {
 
     public ShiftRequestRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public Set<String> confirmedAssignees(String shiftId) {
+        return new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT user_id FROM dbo.assignments WHERE shift_id = ? AND status = 'confirmed'",
+                String.class, shiftId));
     }
 
     public void insert(String id, String type, String requesterId, String sourceAssignmentId, String sourceShiftId,

@@ -978,7 +978,7 @@
           v=>api('/api/schedule/official/assignments/'+person.assignmentId+'/cancel','POST',{expectedUserId:person.userId,reason:v.reason}))));
       card.append(row);}
     if(editable)card.append(button('Thêm người',()=>edit('Thêm người vào '+s.name,[{key:'userId',label:'Nhân viên',options:employees(),required:true},{key:'reason',label:'Lý do',type:'textarea',required:true}],{},
-      v=>officialChange('/api/schedule/official/assignments',{shiftId:s.shiftId,userId:v.userId,reason:v.reason},{shiftId:s.shiftId,userId:v.userId}))));
+      v=>api('/api/schedule/official/assignments','POST',{shiftId:s.shiftId,userId:v.userId,reason:v.reason}))));
   }
   async function officialChange(path,body,previewBody){
     try{return await api(path,'POST',body);}
@@ -1351,7 +1351,241 @@
     if((page.page+1)*page.size<page.total)bar.append(button('Trang sau',async()=>{state.auditPage=(state.auditPage||0)+1;await render();}));
     root.append(bar);
   }
-  const routes={periods:['Kỳ làm việc',periodsScreen],availability:['Đăng ký thời gian',availabilityScreen],shifts:['Ca làm',shiftsScreen],calendar:['Lịch làm việc',calendarScreen],requests:['Yêu cầu chuyển ca',requestsScreen],leave:['Nghỉ phép',leaveScreen],notifications:['Thông báo',notificationsScreen],attendance:['Chấm công',attendanceScreen],statistics:['Thống kê',workStatisticsScreen],reports:['Báo cáo',reportsScreen],profile:['Hồ sơ của tôi',profileScreen],directory:['Nhân viên & danh mục',directoryScreen],audit:['Nhật ký hệ thống',auditScreen]};
+  const ruleScopes={company:'Toàn công ty',branch:'Chi nhánh',employee_type:'Loại nhân viên',group:'Nhóm',user:'Từng nhân viên'};
+  const ruleChoices={fixed:'Số giờ cố định',percent:'Tỷ lệ theo giờ mục tiêu',warn:'Cho công bố và cảnh báo',block:'Chặn công bố'};
+  const primaryRuleKeys=['target_hours','max_hours_mode','max_hours_fixed','max_hours_percent',
+    'max_hours_per_day','max_hours_per_week','min_rest_hours','max_consecutive_days'];
+
+  async function rulesScreen(){
+    const root=panel('Thiết lập quy tắc xếp lịch');
+    const sequence=renderSequence;
+    const [catalog,settings,levels,locations,types,groups]=await Promise.all([
+      api('/api/rules/catalog'),api('/api/rules/settings'),api('/api/levels'),
+      ...['locations','employee_types','work_groups'].map(type=>api('/api/schedule/catalog/'+type))
+    ]);
+    if(sequence!==renderSequence)return;
+    const scopeOptions={branch:locations.map(x=>[x.id,x.name]),employee_type:types.map(x=>[x.id,x.name]),
+      group:groups.map(x=>[x.id,x.name]),user:employees()};
+    const nameForScope=(type,id)=>scopeOptions[type]?.find(([key])=>key===id)?.[1]||ruleScopes[type];
+    const parameters=new Map(catalog.parameters.map(p=>[p.key,p]));
+    const ruleName=key=>parameters.get(key)?.label||'Quy tắc';
+    const levelName=id=>levels.find(level=>level.id===id)?.name||'Level đã xóa';
+    const dateLabel=value=>value?weekDateFormat.format(new Date(value+'T00:00:00Z')):'—';
+    const valueLabel=(key,value)=>{
+      if(value==null)return 'Chưa cấu hình';
+      if(key==='level_substitutions'){
+        const pairs=readPairs(value);
+        return pairs.length?pairs.map(pair=>levelName(pair.higherLevelId)+' → '+levelName(pair.lowerLevelId)).join(', '):'Không có cặp bổ sung';
+      }
+      return ruleChoices[value]||[value,parameters.get(key)?.unit].filter(Boolean).join(' ');
+    };
+    const savedScope=state.filters.rules||{scopeType:'company',scopeId:''};
+    const scope=field({key:'scopeType',label:'Áp dụng cho',required:true,
+      options:catalog.scopes.filter(s=>s.available).map(s=>[s.scopeType,ruleScopes[s.scopeType]])},savedScope);
+    const target=field({key:'scopeId',label:'Chọn đối tượng',options:[]});
+    const toolbar=el('div',null,'toolbar'),body=el('div'),review=el('section',null,'rule-preview');
+    review.hidden=true;
+    toolbar.append(scope.label,target.label);
+    root.append(el('p','Chọn phạm vi, nhập giá trị rồi xem trước tác động trước khi áp dụng.','muted'),toolbar,body,review);
+    let selection={...savedScope},previewing=false;
+
+    function readPairs(value){
+      try{const p=JSON.parse(value||'[]');return Array.isArray(p)?p:[];}catch{return [];}
+    }
+    function updateTargets(selected=''){
+      const options=scopeOptions[scope.input.value]||[];
+      target.label.hidden=scope.input.value==='company';
+      target.input.replaceChildren(new Option('Chọn đối tượng',''),...options.map(([id,name])=>new Option(name,id)));
+      target.input.value=options.some(([id])=>id===selected)?selected:'';
+    }
+    function showPreview(result){
+      toolbar.hidden=true;
+      body.hidden=true;
+      review.hidden=false;
+      review.replaceChildren();
+      const title=el('h3','Kiểm tra trước khi áp dụng');
+      title.tabIndex=-1;
+      review.append(title,el('p',result.affectedUsers+' nhân viên bị ảnh hưởng. '+result.notReadyAfter+
+        ' nhân viên vẫn còn thiếu cấu hình xếp lịch.'));
+      table(review,result.items,[['Quy tắc',item=>ruleName(item.paramKey)],['Áp dụng cho',item=>nameForScope(item.scopeType,item.scopeId)],
+        ['Thay đổi',item=>item.op==='remove'?'Bỏ cấu hình ở phạm vi này':valueLabel(item.paramKey,item.value)],
+        ['Từ ngày',item=>dateLabel(item.effectiveFrom)]]);
+      if(result.periods?.length){
+        const impacts=el('details');impacts.append(el('summary','Kỳ làm việc bị ảnh hưởng'));
+        table(impacts,result.periods,[['Kỳ','name'],['Trạng thái',p=>text(p.status)],['Tác động','note']]);
+        review.append(impacts);
+      }
+      for(const warning of result.warnings||[])review.append(el('p',readableError(warning),'muted'));
+      const actions=el('div',null,'toolbar');
+      actions.append(button('Quay lại chỉnh',async()=>{
+        await api('/api/rules/changes/'+result.changeId+'/cancel','POST');
+        review.hidden=true;toolbar.hidden=false;body.hidden=false;
+        body.querySelector('h3')?.focus();
+      }),button('Áp dụng quy tắc',()=>saveScreen(
+        ()=>api('/api/rules/changes/'+result.changeId+'/apply','POST',{confirm:true}),
+        'Đã áp dụng cấu hình quy tắc.',root
+      ),false));
+      review.append(actions);
+      setScreenDirty(true);
+      title.focus();
+    }
+    async function preview(items,reason){
+      if(previewing)return;
+      previewing=true;
+      scope.input.disabled=true;target.input.disabled=true;
+      try{
+        const result=await api('/api/rules/changes','POST',{items,reason});
+        if(sequence===renderSequence)showPreview(result);
+      }catch(error){throw new Error(readableError(error.message));}
+      finally{previewing=false;scope.input.disabled=false;target.input.disabled=false;}
+    }
+    function readableError(message){
+      const words={scopeType:'Phạm vi',scopeId:'Đối tượng',effectiveFrom:'Ngày hiệu lực',reason:'Lý do',
+        company:'Toàn công ty',fixed:'Số giờ cố định',percent:'Tỷ lệ theo giờ mục tiêu'};
+      return String(message??'').replace(/items\[\d+\]\./g,'')
+        .replace(/\b[a-z][a-z_]+\b/gi,key=>parameters.get(key)?.label||words[key]||key);
+    }
+    function paint(){
+      body.replaceChildren();
+      if(selection.scopeType!=='company'&&!selection.scopeId){
+        body.append(el('p','Chọn đối tượng áp dụng để xem và chỉnh quy tắc.','empty'));
+        return;
+      }
+      const scoped=settings.filter(s=>s.scopeType===selection.scopeType&&(s.scopeId||'')===selection.scopeId);
+      const current=new Map();
+      for(const row of [...scoped].sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom))){
+        if(row.effectiveFrom<=day())current.set(row.paramKey,row.value);
+      }
+      const heading=el('h3',nameForScope(selection.scopeType,selection.scopeId));heading.tabIndex=-1;
+      body.append(heading);
+      const form=el('form',null,'rule-config-form');
+      const primary=el('div',null,'rule-fields'),advanced=el('details'),advancedFields=el('div',null,'rule-fields');
+      advanced.append(el('summary','Quy tắc nâng cao'),advancedFields);
+      const inputs=new Map();
+      const editable=catalog.parameters.filter(p=>selection.scopeType==='company'||!p.companyOnly);
+      const ordered=[...primaryRuleKeys.map(key=>parameters.get(key)).filter(p=>p&&editable.includes(p)),
+        ...editable.filter(p=>!primaryRuleKeys.includes(p.key))];
+      for(const p of ordered){
+        if(p.valueType==='level_pairs')continue;
+        const input=field({key:p.key,label:p.label+(p.unit?' ('+p.unit+')':''),
+          type:'number',min:p.min,max:p.max,step:p.valueType==='integer'?1:0.01,help:readableError(p.description),
+          ...(p.valueType==='enum'?{options:p.allowedValues.map(value=>[value,ruleChoices[value]||value])}:{})},
+          {[p.key]:current.get(p.key)});
+        inputs.set(p.key,{...input,parameter:p});
+        (primaryRuleKeys.includes(p.key)?primary:advancedFields).append(input.label);
+      }
+      function updateHoursMode(){
+        const mode=inputs.get('max_hours_mode')?.input.value;
+        for(const [key,requiredMode] of [['max_hours_fixed','fixed'],['max_hours_percent','percent']]){
+          const control=inputs.get(key);
+          if(!control)continue;
+          const hidden=!!mode&&mode!==requiredMode;
+          control.label.hidden=hidden;control.input.disabled=hidden;
+        }
+      }
+      inputs.get('max_hours_mode')?.input.addEventListener('change',updateHoursMode);
+      updateHoursMode();
+      const substitution=editable.find(p=>p.valueType==='level_pairs');
+      const existingPairs=readPairs(current.get(substitution?.key));
+      const pairInputs=[];
+      if(substitution){
+        const pairs=el('fieldset',null,'choice-group');
+        pairs.append(el('legend','Level được phép thay thế'));
+        pairs.append(el('p','Các cấp Manager, Level 3, Level 2 và Level 1 luôn được thay theo thứ tự từ cao xuống thấp.','muted'));
+        const standard=new Set(['lvl1','lvl2','lvl3','lvl4']);
+        const options=el('div',null,'rule-level-pairs');
+        for(const higher of levels)for(const lower of levels){
+          if(higher.order<=lower.order||standard.has(lower.id))continue;
+          const checked=existingPairs.some(p=>p.higherLevelId===higher.id&&p.lowerLevelId===lower.id);
+          const checkbox=el('input');checkbox.type='checkbox';checkbox.checked=checked;
+          const label=el('label');label.append(checkbox,el('span',higher.name+' → '+lower.name));options.append(label);
+          pairInputs.push({checkbox,checked,higherLevelId:higher.id,lowerLevelId:lower.id});
+        }
+        if(pairInputs.length)pairs.append(options);
+        advanced.append(pairs);
+      }
+      const date=field({key:'effectiveFrom',label:'Áp dụng từ ngày',type:'date',min:day(),required:true,value:day()});
+      const reason=field({key:'reason',label:'Lý do thay đổi',required:true,maxLength:500});
+      const metadata=el('div',null,'rule-fields');metadata.append(date.label,reason.label);
+      const actions=el('div',null,'toolbar'),error=el('p',null,'error');
+      error.setAttribute('role','alert');error.hidden=true;
+      const submit=el('button','Xem trước thay đổi');submit.type='submit';
+      actions.append(submit);
+      if(selection.scopeType==='company')actions.append(button('Điền gợi ý còn thiếu',async()=>{
+        const template=await api('/api/rules/templates');
+        if(sequence!==renderSequence||!form.isConnected)return;
+        let count=0;
+        for(const item of template.items){
+          const control=inputs.get(item.paramKey);
+          if(control&&!control.input.value&&item.value!=null){control.input.value=item.value;count++;}
+        }
+        updateHoursMode();if(count)setScreenDirty(true);
+        notice(count?'Đã điền giá trị mẫu. Bạn có thể sửa trước khi áp dụng.':'Không còn ô trống có giá trị gợi ý.');
+      }));
+      form.append(el('p',selection.scopeType==='company'?'Thiết lập giờ mục tiêu và các giới hạn dùng khi tự xếp ca.':
+        'Chỉ nhập các giá trị muốn đặt riêng. Ô trống sẽ dùng cấu hình chung nếu chưa có thiết lập riêng.','muted'),
+      primary,advanced,metadata,error,actions);
+      form.addEventListener('input',()=>{setScreenDirty(true);error.hidden=true;});
+      form.addEventListener('invalid',event=>{
+        const section=event.target.closest('details');
+        if(section)section.open=true;
+      },true);
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        error.hidden=true;
+        const scopeId=selection.scopeId||null;
+        const items=[];
+        for(const [key,control] of inputs){
+          const value=control.input.value;
+          if(control.input.disabled||value===''||value===current.get(key))continue;
+          items.push({paramKey:key,scopeType:selection.scopeType,scopeId,value,effectiveFrom:date.input.value});
+        }
+        if(pairInputs.some(pair=>pair.checked!==pair.checkbox.checked)){
+          const pairs=pairInputs.filter(pair=>pair.checkbox.checked).map(({higherLevelId,lowerLevelId})=>({higherLevelId,lowerLevelId}));
+          items.push({paramKey:'level_substitutions',scopeType:'company',value:JSON.stringify(pairs),effectiveFrom:day()});
+        }
+        form.inert=true;
+        submit.disabled=true;
+        try{
+          if(!items.length)throw new Error('Hãy nhập hoặc đổi ít nhất một giá trị. Để gỡ cấu hình, dùng danh sách quy tắc đã lưu.');
+          if(!reason.input.value.trim())throw new Error('Hãy nhập lý do thay đổi.');
+          await preview(items,reason.input.value);
+        }catch(problem){error.textContent=problem.message;error.hidden=false;}
+        finally{submit.disabled=false;form.inert=false;}
+      };
+      body.append(form);
+      if(scoped.length){
+        const stored=el('details',null,'rule-saved');
+        stored.append(el('summary','Quy tắc đã lưu ('+scoped.length+')'));
+        table(stored,scoped,[['Quy tắc',row=>ruleName(row.paramKey)],['Giá trị',row=>valueLabel(row.paramKey,row.value)],
+          ['Hiệu lực từ',row=>dateLabel(row.effectiveFrom)]],row=>[
+          button('Bỏ cấu hình',()=>{
+            if(!canLeaveScreen())return;
+            edit('Bỏ cấu hình '+ruleName(row.paramKey),[{key:'reason',label:'Lý do',required:true,maxLength:500}],{},
+              values=>preview([{op:'remove',paramKey:row.paramKey,scopeType:row.scopeType,scopeId:row.scopeId}],values.reason),
+              'Xem trước',()=>{});
+          })
+        ]);
+        body.append(stored);
+      }
+    }
+    function changeScope(isNewScope){
+      if(!canLeaveScreen()){
+        scope.input.value=selection.scopeType;updateTargets(selection.scopeId);return;
+      }
+      if(isNewScope)updateTargets();
+      selection={scopeType:scope.input.value,scopeId:target.input.value};
+      state.filters.rules=selection;
+      setScreenDirty(false);
+      paint();
+    }
+    updateTargets(savedScope.scopeId);
+    selection={scopeType:scope.input.value,scopeId:target.input.value};
+    scope.input.onchange=()=>changeScope(true);
+    target.input.onchange=()=>changeScope(false);
+    paint();
+  }
+  const routes={periods:['Kỳ làm việc',periodsScreen],availability:['Đăng ký thời gian',availabilityScreen],shifts:['Ca làm',shiftsScreen],rules:['Quy tắc',rulesScreen],calendar:['Lịch làm việc',calendarScreen],requests:['Yêu cầu chuyển ca',requestsScreen],leave:['Nghỉ phép',leaveScreen],notifications:['Thông báo',notificationsScreen],attendance:['Chấm công',attendanceScreen],statistics:['Thống kê',workStatisticsScreen],reports:['Báo cáo',reportsScreen],profile:['Hồ sơ của tôi',profileScreen],directory:['Nhân viên & danh mục',directoryScreen],audit:['Nhật ký hệ thống',auditScreen]};
   function initials(name){
     const words=(name||'').trim().split(/\s+/);
     return [words[0][0],words.length>1?words.at(-1)[0]:''].join('').toLocaleUpperCase('vi');
@@ -1365,6 +1599,7 @@
     periods:'M3 5h18v15H3z M3 10h18 M8 3v4 M16 3v4',
     availability:'M3 5h18v15H3z M3 10h18 M8 15l2 2 5-5',
     shifts:'M3 4h18v16H3z M3 9h18 M9 9v11 M15 9v11',
+    rules:'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
     calendar:'M3 5h18v15H3z M3 10h18 M7 14h3 M13 14h4',
     requests:'M3 7h16l-3-3 M21 17H5l3 3 M19 7l-3 3 M5 17l3-3',
     leave:'M5 3h10l4 4v14H5z M8 12h8 M8 16h5',
@@ -1389,7 +1624,7 @@
     if(!nav.childElementCount) {
       $('mobile-shortcuts').replaceChildren();
       for(const [id,[title]]of Object.entries(routes)) {
-        if(!admin()&&['shifts','directory','audit'].includes(id))continue;
+        if(!admin()&&['shifts','rules','directory','audit'].includes(id))continue;
         const item=button(title,()=>{
           if(!canLeaveScreen())return;
           $('navigation-toggle').setAttribute('aria-expanded','false');

@@ -65,13 +65,14 @@
     if(!currentPeriod){$('summary').replaceChildren();$('report-body').replaceChildren();message('Chưa có kỳ báo cáo được thiết lập. Vui lòng liên hệ quản trị viên.',true);return;}
     const [dashboard,own,requests,audit]=await Promise.all([
       api('/api/reports/dashboard?periodId='+encodeURIComponent(currentPeriod)),
-      api('/api/attendance/records?periodId='+encodeURIComponent(currentPeriod)),
+      api('/api/attendance/records?'+new URLSearchParams({periodId:currentPeriod,userId:me.id})),
       api('/api/attendance/requests?status=all'),
       api('/api/attendance/audit')
     ]);
     records=own;
     paintDashboard(dashboard);
-    table('records-body',own,[r=>`${r.shiftName} (${r.shiftDate}) · ${r.id}`,r=>fmtTime(r.clockInAt),r=>fmtTime(r.clockOutAt),r=>r.workedHours??'—','status']);
+    table('records-body',own,[r=>[r.shiftName||'Ca chưa có tên',r.shiftDate?.split('-').reverse().join('/')].filter(Boolean).join(' · '),
+      r=>fmtTime(r.clockInAt),r=>fmtTime(r.clockOutAt),r=>r.workedHours??'—','status']);
     const requestList=$('own-requests');requestList.replaceChildren();
     requestList.append(el('h3','Tình trạng các đề nghị chấm công'));
     if(!requests.length)requestList.append(el('p','Bạn chưa gửi đề nghị điều chỉnh nào.'));

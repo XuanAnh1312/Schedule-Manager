@@ -23,6 +23,14 @@
 .registration-time-row label{margin:0}
 .registration-time-row input{font-variant-numeric:tabular-nums;scroll-margin-block:1rem 8rem}
 .registration-time-row input[aria-invalid=true]{border-color:#a73535}
+.rule-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:0 1rem}
+.rule-fields label{min-width:0;align-self:start}
+.rule-config-form>details,.rule-saved,.rule-preview>details{margin:1rem 0;padding:.75rem 1rem;border:1px solid #cbd8cf;border-radius:8px}
+.rule-config-form summary,.rule-saved summary,.rule-preview summary{cursor:pointer;font-weight:650}
+.rule-saved .table-wrap,.rule-preview details .table-wrap{margin-top:.75rem}
+.rule-level-pairs{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
+.rule-level-pairs label{display:flex;flex-direction:row;align-items:center;margin:.25rem 0}
+.rule-level-pairs input{flex:none}
 .registration-level-details{align-self:end}
 .registration-level-details summary{width:fit-content;cursor:pointer;padding:.6rem .75rem;border:1px solid #cbd8cf;border-radius:7px}
 .registration-level-details[open]{grid-column:1/-1}

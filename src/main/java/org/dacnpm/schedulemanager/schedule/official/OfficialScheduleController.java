@@ -49,8 +49,8 @@ public class OfficialScheduleController {
 
     @PostMapping("/assignments")
     public ResponseEntity<ChangeResult> add(@RequestBody AddRequest r, Authentication auth) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.addAssignment(required(r.shiftId(), "shiftId"),
-                required(r.userId(), "userId"), actor(auth), r.reason(), r.override()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.addManualAssignment(required(r.shiftId(), "shiftId"),
+                required(r.userId(), "userId"), actor(auth), r.reason()));
     }
 
     @PostMapping("/assignments/{assignmentId}/reassign")

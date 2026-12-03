@@ -53,15 +53,15 @@ class AssignmentValidatorRulesTest {
     }
 
     @Test
-    void higherLevelWithoutAnyRule_isStillRejected() {
-        assertThat(checkLevel(rulesWith(Map.of()), "lvl3", "lvl1").has(ViolationCode.LEVEL)).isTrue();
+    void higherStandardLevelWithoutAnyRule_fillsALowerSlot() {
+        assertThat(checkLevel(rulesWith(Map.of()), "lvl3", "lvl1").valid()).isTrue();
     }
 
     @Test
-    void unknownLevelOrder_fallsBackToTheConfiguredRule() {
+    void standardLevels_ignoreARuleLettingALowerLevelFillAHigherSlot() {
         ScheduleRules rules = new ScheduleRules(12, 75, 200, 11, 60.0, 6, Map.of("lvl1", Set.of("lvl3")));
 
-        assertThat(checkLevel(rules, "lvl1", "lvl3").valid()).isTrue();
+        assertThat(checkLevel(rules, "lvl1", "lvl3").has(ViolationCode.LEVEL)).isTrue();
     }
 
     // ── Thời gian rảnh phủ ca ───────────────────────────────────────────────

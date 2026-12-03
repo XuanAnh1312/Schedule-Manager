@@ -31,7 +31,7 @@ class ScheduleEmailJobTest {
                     eq("event"),eq(address));
         }
     }
-    @Test void fiveInVietnamQueuesOneFullRosterPerAddress() {
+    @Test void elevenThirtyInVietnamQueuesOneFullRosterPerAddress() {
         var db = mock(JdbcTemplate.class);
         var day = LocalDate.of(2026,12,2);
         when(db.queryForList(contains("FROM shifts"),eq(day))).thenReturn(List.of(
@@ -40,7 +40,7 @@ class ScheduleEmailJobTest {
                 Map.of("email","b@example.test","full_name","Bình","note","<x>")));
         when(db.queryForList(contains("role='admin'"),eq(String.class))).thenReturn(List.of("admin@example.test"));
         var job = new ScheduleEmailJob(db,mock(JavaMailSender.class),"test@example.test",
-                Clock.fixed(Instant.parse("2026-11-30T22:00:00Z"),ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-12-01T04:30:00Z"),ZoneOffset.UTC));
         job.daily();
         var body = ArgumentCaptor.forClass(String.class);
         verify(db,times(3)).update(contains("INSERT INTO"),eq("daily-2026-12-02"),anyString(),

@@ -19,3 +19,25 @@ Giao diện chính là `workspace.html`, đọc/ghi dữ liệu nghiệp vụ b�
 - Playwright chỉ dùng cho kiểm thử: `npm ci`, `npm run browser:install`.
 
 Các nhánh thành viên từng có migration trùng số. Trước khi nâng cấp database đã chạy migration của một nhánh riêng, đối chiếu lịch sử theo hướng dẫn tích hợp; không bỏ qua lỗi checksum bằng `repair`.
+
+Phân công trong nhóm như sau:
+
+┌──────────────────┬─────────────────────────────────────────────────────┐
+│    Thành viên    │                   Phần phụ trách                    │
+├──────────────────┼─────────────────────────────────────────────────────┤
+│ Nguyễn Thanh     │ Kỳ đăng ký, thời khóa biểu đăng ký ca, thời gian    │
+│ Tuấn (nhóm       │ rảnh của nhân viên, quy tắc phân lịch               │
+│ trưởng)          │                                                     │
+├──────────────────┼─────────────────────────────────────────────────────┤
+│ Nguyễn Phạm Xuân │ Nền tảng hệ thống, đăng nhập/xác thực, phân quyền,  │
+│  Anh             │ hồ sơ nhân viên, nhật ký hệ thống (kể cả sửa lỗi    │
+│                  │ "Invalid Date")                                     │
+├──────────────────┼─────────────────────────────────────────────────────┤
+│ Võ Duy Tường     │ Ca làm, thuật toán phân lịch tự động, kiểm tra ràng │
+│                  │  buộc, vòng đời lịch (tạo → duyệt → công bố)        │
+├──────────────────┼─────────────────────────────────────────────────────┤
+│ Đỗ Lê Hoài Bảo   │ Đổi ca / làm thay, ca trống, nghỉ phép, thông báo   │
+├──────────────────┼─────────────────────────────────────────────────────┤
+│ Nguyễn Chí Bình  │ Chấm công, dashboard, báo cáo – thống kê, kiểm thử  │
+│                  │ tích hợp                                            │
+└──────────────────┴─────────────────────────────────────────────────────┘

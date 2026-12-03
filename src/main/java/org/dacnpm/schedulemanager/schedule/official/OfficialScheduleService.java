@@ -32,9 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code AssignmentMutationService}/{@code AssignmentValidationService} của module đổi ca/nghỉ phép (Bảo), để adapter chỉ
  * cần chuyển tiếp.
  *
- * <p>Mỗi thao tác trong một giao dịch: khóa dòng kỳ, kiểm tra bằng cùng {@link AssignmentValidator}, ghi có điều kiện
- * (người đang giữ + version), ghi lịch sử, phát sự kiện. Vi phạm bắt buộc luôn bị từ chối; vi phạm thuộc nhóm ngoại lệ
- * chỉ được ghi khi có ngoại lệ hợp lệ (quyền riêng + bản xem trước + xác nhận + lý do).
+ * <p>Mỗi thao tác khóa dòng kỳ và ghi lịch sử trong cùng giao dịch. Các luồng theo quy tắc dùng
+ * {@link AssignmentValidator}; Admin có thể thêm người trực tiếp qua luồng phân công thủ công.
  */
 @Profile("sqlserver")
 @Service
@@ -118,6 +117,29 @@ public class OfficialScheduleService {
         String periodId = lockPeriodOf(shift);
         ValidationResult result = validate(userId, shiftId, null, Set.of(), null);
         String exceptionId = guard(shiftId, userId, result, override, actorId);
+        return writeAddition(shift, periodId, userId, actorId, reason, exceptionId, notify);
+    }
+
+    /** Admin phân công trực tiếp ngoài các quy tắc xếp lịch. */
+    @Transactional
+    public ChangeResult addManualAssignment(String shiftId, String userId, String actorId, String reason) {
+        ShiftDetail shift = activeShift(shiftId);
+        String periodId = lockPeriodOf(shift);
+        if ("archived".equals(plans.periodStatus(periodId).orElse(null))) {
+            throw PlanException.conflict("Kỳ đã lưu trữ, không thể thêm người vào ca.");
+        }
+        if (official.transferEmployee(userId).filter(OfficialScheduleRepository.TransferEmployee::active).isEmpty()) {
+            throw new IllegalArgumentException("Chọn nhân viên đang hoạt động.");
+        }
+        if (official.confirmedByShifts(List.of(shiftId)).stream().anyMatch(a -> a.userId().equals(userId))) {
+            throw new PlanException(PlanException.ALREADY_ASSIGNED, 409, "Nhân viên đã được phân công trong ca này.");
+        }
+        return writeAddition(shift, periodId, userId, actorId, reason, null, true);
+    }
+
+    private ChangeResult writeAddition(ShiftDetail shift, String periodId, String userId, String actorId,
+                                       String reason, String exceptionId, boolean notify) {
+        String shiftId = shift.id();
         String id = official.addOrReactivate(shiftId, userId, actorId, reason, null);
         int version = official.find(id).map(OfficialAssignment::version).orElse(1);
         shifts.writeHistory("manual_assign", "Thêm phân công vào lịch chính thức",

@@ -20,7 +20,7 @@ async function noOverflow(page,label){assert.ok(await page.evaluate(()=>document
 try {
   await login(page,fixture.adminUsername,fixture.adminPassword);
   const routes=['periods','availability','shifts','calendar','requests','leave','notifications','statistics','reports','profile','directory','audit'];
-  const removedRoutes='[data-route=rules], [data-route=plans], [data-route=openShifts]';
+  const removedRoutes='[data-route=plans], [data-route=openShifts]';
   assert.equal(await page.locator(removedRoutes).count(),0);
   for(const width of [320,360,390,768,1024,1280]){
     await page.setViewportSize({width,height:900});
@@ -55,7 +55,7 @@ try {
   await page.getByRole('cell').getByText(name,{exact:true}).waitFor();
   proof.push('Tạo và mở thời khóa biểu qua UI, tải lại đọc đúng kỳ từ backend');
   const employeeContext=await browser.newContext({viewport:{width:390,height:844}}),employee=await employeeContext.newPage();employee.on('pageerror',e=>failures.push(e.message));await login(employee,fixture.people[0].username,fixture.people[0].password);
-  assert.equal(await employee.locator(removedRoutes).count(),0);
+  assert.equal(await employee.locator(removedRoutes+', [data-route=rules]').count(),0);
   assert.equal(await employee.locator('[data-route=directory]').count(),0);
   await route(employee,'availability');
   const picker=employee.locator('select[name=period]');

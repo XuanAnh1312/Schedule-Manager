@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.dacnpm.schedulemanager.schedule.ScheduleFixtures.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -43,7 +45,7 @@ import org.junit.jupiter.api.Test;
 /** TW-06: thay/thêm/hủy phân công trên lịch chính thức với kiểm tra, ngoại lệ, khóa lạc quan và sự kiện. */
 class OfficialScheduleServiceTest {
 
-    private final FakeOfficialSchedule official = new FakeOfficialSchedule();
+    private final FakeOfficialSchedule official = spy(new FakeOfficialSchedule());
     private final FakeExceptions exceptionRepo = new FakeExceptions();
     private final ShiftRepository shifts = mock(ShiftRepository.class);
     private final ScheduleDataRepository data = mock(ScheduleDataRepository.class);
@@ -78,6 +80,22 @@ class OfficialScheduleServiceTest {
     private static void assertCode(ThrowingCallable call, String code) {
         assertThatThrownBy(call).isInstanceOf(PlanException.class)
                 .satisfies(e -> assertThat(((PlanException) e).code()).isEqualTo(code));
+    }
+
+    @Test
+    void manualAdditionAllowsOverlapAndFullShiftButRejectsDuplicate() {
+        official.put("s0", "u2");
+        official.put("s1", "u3");
+        doReturn(Optional.of(new OfficialScheduleRepository.TransferEmployee("lvl1", true)))
+                .when(official).transferEmployee("u2");
+        when(data.load("p1")).thenThrow(new AssertionError("Manual addition must not load scheduling rules"));
+
+        ChangeResult result = service.addManualAssignment("s1", "u2", "admin", "Thêm ca thủ công");
+
+        assertThat(result.userId()).isEqualTo("u2");
+        assertThat(official.confirmedByShifts(List.of("s1"))).hasSize(2);
+        assertCode(() -> service.addManualAssignment("s1", "u2", "admin", "Thêm lần hai"),
+                PlanException.ALREADY_ASSIGNED);
     }
 
     @Test

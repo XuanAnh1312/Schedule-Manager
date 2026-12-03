@@ -60,7 +60,7 @@ try{
  await uiLogin(fixture.adminUsername,fixture.adminPassword);await route('availability');assert.ok((await page.locator('#content').textContent()).includes('Áp dụng'));
  await route('periods');await page.getByRole('button',{name:'Tạo kỳ',exact:true}).click();assert.equal(await page.locator('[name=requiredDaysOfWeek]').getAttribute('aria-required'),'true');assert.equal(await page.locator('[name=requiredDaysOfWeek] input[type=checkbox]').count(),7);await page.keyboard.press('Escape');
  await route('directory');await page.getByRole('button',{name:'Thêm nhân viên',exact:true}).click();assert.equal(await page.locator('#editor [name=password]').getAttribute('minlength'),'8');await page.keyboard.press('Escape');
- const removedRoutes='[data-route=rules], [data-route=plans], [data-route=openShifts]';
+ const removedRoutes='[data-route=plans], [data-route=openShifts]';
  assert.equal(await page.locator(removedRoutes).count(),0);
  ok('BUG-08/09: required-day and password client validation present');
  let opened=await call(`/api/periods/${p.id}/open`,admin,'POST',{version:p.version});
@@ -78,7 +78,7 @@ try{
  await call('/api/requests',b.token,'POST',{type:'cover',sourceAssignmentId:assignment,targetUserId:a.id,reason:'Không sở hữu ca'},403);
  ok('Transfer candidates exclude the requester; using another employee assignment returns 403');
  await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});await uiLogin(a.username,password);await route('requests');await page.getByRole('button',{name:'Tạo yêu cầu chuyển ca',exact:true}).click();await page.locator('#editor[open]').waitFor();assert.ok(await page.locator('#editor select').inputValue());await page.locator('#editor-save').click();const target=page.locator('#editor [name=targetUserId]');await target.waitFor();assert.equal(await target.getAttribute('required'),'');await target.selectOption(b.id);assert.equal(await target.inputValue(),b.id);await page.keyboard.press('Escape');
- assert.equal(await page.locator(removedRoutes).count(),0);
+ assert.equal(await page.locator(removedRoutes+', [data-route=rules]').count(),0);
  ok('Transfer dialog allows choosing a colleague');
  const validationPeriod=await call('/api/periods',admin,'POST',{name:prefix+' validation',cycle:'weekly',startDate:date(14),endDate:date(16),autoLock:false,requiredDaysOfWeek:[0,1,2,3,4,5,6],applicableUserIds:[a.id]},201);
  await call(`/api/periods/${validationPeriod.id}/open`,admin,'POST',{version:validationPeriod.version});
